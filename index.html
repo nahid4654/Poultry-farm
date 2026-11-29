@@ -1797,7 +1797,7 @@
             return '<div class="pg">'
                 + bandTop('wk')
                 + '<div class="yrpill">' + RI('cal', 38) + '<span class="yt">' + BDIG(end.slice(0, 4)) + ' সাল</span><span class="yd">(' + dnum(start) + '-' + dnum(end) + ')</span></div>'
-                + '<div class="box wk"><table><tr><th>দিন</th><th>মোট বিক্রি (৳)</th><th>মোট খরচ (৳)</th><th>মোট লাভ (৳)</th></tr>' + trs
+                + '<div class="box wk"><table><tr><th>দিন</th><th>মোট বিক্রি (৳)</th><th>মোট খরচ (৳)</th><th>মোট লাভ (৳)</th></tr>' + trs + '</table></div>'
                 + '<div class="two"><div class="box"><div class="bh">' + RI('coins', 28) + '<span>আয়ের খাতের সারসংক্ষেপ</span></div><table><tr><th>আয়ের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + incT
                 + '<tr class="tot"><td>মোট আয়</td><td class="n">' + nf(tInc) + '</td></tr></table></div>'
                 + '<div class="box"><div class="bh">' + RI('bag', 28) + '<span>খরচের খাতের সারসংক্ষেপ</span></div><table><tr><th>খরচের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + expT
@@ -1897,7 +1897,7 @@
             return '<div class="pg">'
                 + '<div class="bandwrap"><img src="' + RPT_IMG.mtop + '" alt=""><div class="ov" style="left:23.4%;top:29.7%;width:50.8%;height:23.6%;font-size:3.1cqw">খামারের মাসিক রিপোর্ট</div></div>'
                 + '<div class="mpill">' + RI('cal', 38) + '<span class="mt">মাসের সঠিক হিসাব</span><span class="md">' + mName + '</span></div>'
-                + '<div class="box wk"><table><tr><th>বিবরণ</th><th>মোট বিক্রি (৳)</th><th>মোট খরচ (৳)</th><th>মোট লাভ (৳)</th></tr>' + trs
+                + '<div class="box wk"><table><tr><th>বিবরণ</th><th>মোট বিক্রি (৳)</th><th>মোট খরচ (৳)</th><th>মোট লাভ (৳)</th></tr>' + trs + '</table></div>'
                 + '<div class="two"><div class="box"><div class="bh">' + RI('coins', 28) + '<span>আয়ের খাতের সারসংক্ষেপ</span></div><table><tr><th>আয়ের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + incT + '<tr class="tot"><td>মোট আয়</td><td class="n">' + nfM(tInc) + '</td></tr></table></div>'
                 + '<div class="box"><div class="bh">' + RI('bag', 28) + '<span>খরচের খাতের সারসংক্ষেপ</span></div><table><tr><th>খরচের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + expT + '<tr class="tot"><td>মোট খরচ</td><td class="n">' + nfM(tExp) + '</td></tr></table></div></div>'
                 + '<div class="spec"><div class="bh sp">' + RI('star', 30) + '<span>বিশেষ হিসাব</span></div><div class="sgrid">' + items.join('') + '</div>'
@@ -1908,6 +1908,44 @@
         const WK_CSS = '.yrpill{display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,#1f6b2c,#3fae2a);color:#fff;border-radius:999px;padding:6px 22px;width:72%;margin:0 auto}.yt{font-size:26px;font-weight:700}.yd{font-size:20px;font-weight:700}'
             + '.wk table{flex:0}.wk th,.wk td{text-align:center}.wk td.c{font-weight:700}.wk .n{text-align:right}.neg{color:#dc2626}.wk.box{flex:0}.wk td{padding:4px 10px}.wk th{background:#1f6b2c;color:#fff}.bandwrap{position:relative;container-type:inline-size;width:100%}.bandwrap img{width:100%;display:block}.ov{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;color:#fff;white-space:nowrap;line-height:1}.ov b{color:#fde047;font-weight:700}.mpill{display:flex;align-items:center;gap:12px;border:2px solid #2d8a3e;border-radius:999px;padding:4px 14px;margin:6px 0}.mt{background:#1f6b2c;color:#fff;border-radius:999px;padding:6px 18px;font-size:18px;font-weight:700}.md{font-size:18px;font-weight:700;color:#1f6b2c;margin-left:auto}.wk tr.tophd td{padding:0;border:0;background:#fff}.htxt h1{white-space:nowrap;font-size:26px}.bh{white-space:nowrap;font-size:13px}.sbot{flex-wrap:nowrap}.ft .f1{font-size:15px;white-space:nowrap}.ft .f2{font-size:12px;white-space:nowrap}';
 
+        function rptBodyHTML(f) {
+            return RPT_KIND === 'week' ? wkHTML(f) : RPT_KIND === 'year' ? yrHTML(f) : RPT_KIND === 'month' ? mHTML(f) : rptHTML(f);
+        }
+        function loadH2P() {
+            if (window.html2pdf) return Promise.resolve(window.html2pdf);
+            return new Promise((res, rej) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js';
+                sc.onload = () => res(window.html2pdf);
+                sc.onerror = () => rej(new Error('pdf lib'));
+                document.head.appendChild(sc);
+            });
+        }
+        async function rptDownload(f) {
+            const kind = RPT_KIND === 'week' ? 'Weekly' : RPT_KIND === 'year' ? 'Yearly' : RPT_KIND === 'month' ? 'Monthly' : 'Total';
+            const stamp = td();
+            const box = document.createElement('div');
+            box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;';
+            box.innerHTML = '<style>' + RPT_CSS + WK_CSS + '</style>' + rptBodyHTML(f);
+            document.body.appendChild(box);
+            try {
+                await loadH2P();
+                await new Promise(r => setTimeout(r, 300));
+                await window.html2pdf().set({
+                    margin: 0,
+                    filename: 'Farm-Manager-' + kind + '-' + stamp + '.pdf',
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak: { mode: ['avoid-all'] }
+                }).from(box.querySelector('.pg')).save();
+                showToast('PDF ডাউনলোড শুরু হয়েছে');
+            } catch (e) {
+                showToast('PDF বানানো যায়নি, ইন্টারনেট সংযোগ দেখুন', 'error');
+            } finally {
+                box.remove();
+            }
+        }
         const pdetTotal = (rows, k) => k === 'net' ? rows.reduce((s, r) => s + r.sign * r.amt, 0) : rows.reduce((s, r) => s + r.amt, 0);
         const pdetTitle = { inc: 'মোট আয়', exp: 'মোট খরচ', net: 'লাভ/লোকসান' };
         const pdetAllowed = (r) => isOwner() || (r.uid && r.uid === ME.uid);
@@ -2824,12 +2862,7 @@
                     RPT_KIND = i === 'week' ? 'week' : i === 'year' ? 'year' : i === 'month' ? 'month' : 'all';
                     tab = 'rptview'; render(false);
                 }
-                else if (a === 'rptprint') {
-                    const w = window.open('', '_blank');
-                    if (!w) { showToast('পপ-আপ বন্ধ আছে, খুলে আবার চেষ্টা করুন', 'error'); return; }
-                    w.document.open(); w.document.write(rptDoc(f, false)); w.document.close();
-                    setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 900);
-                }
+                else if (a === 'rptprint') { await rptDownload(f); }
                 else if (a === 'pdet') { PDET = i; tab = 'pdet'; render(false); }
                 else if (a === 'pdel') {
                     if (!pdetAllowed({ uid: el.getAttribute('data-u') })) { showToast('শুধু নিজের দেওয়া এন্ট্রি মুছতে পারবেন', 'error'); return; }
