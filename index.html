@@ -1731,7 +1731,7 @@
                 + '</div>';
         }
         const RPT_CSS = '@page{size:A4;margin:0}html,body{margin:0;padding:0}body{font-family:"Noto Sans Bengali","Hind Siliguri",sans-serif;color:#1c2a21;background:#fff}'
-            + '.pg{width:210mm;height:297mm;box-sizing:border-box;padding:8mm;display:flex;flex-direction:column;gap:7px;font-size:11px;overflow:hidden;background:#fff}'
+            + '.pg{width:210mm;height:296mm;box-sizing:border-box;padding:8mm;display:flex;flex-direction:column;gap:7px;font-size:11px;overflow:hidden;background:#fff}'
             + '.hdr{display:flex;align-items:center;gap:10px;background:radial-gradient(ellipse at 20% 40%,#ffffff,#eaf7df);border-radius:10px;padding:6px 10px;min-height:96px}'
             + '.htxt{flex:1;text-align:center}.htxt h1{margin:0;font-size:30px;color:#1f5a2f;line-height:1.1}.chip{display:inline-block;background:#1f6b2c;color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:13px;margin-top:4px}.tag{color:#1f6b2c;font-size:11px;margin-top:4px;font-weight:700}'
             + '.hfarm{border-radius:10px;overflow:hidden}'
@@ -1739,11 +1739,11 @@
             + '.yrs{display:flex;gap:10px}.yrs.few{justify-content:center}.yc{flex:1;max-width:64mm;border:2px solid #2d8a3e;border-radius:12px;overflow:hidden;background:#fff}.yc.hl{border-color:#2563eb}'
             + '.yh{background:#2d8a3e;color:#fff;text-align:center;font-weight:700;font-size:20px;padding:4px}.yc.hl .yh{background:#2563eb}'
             + '.yb{padding:6px 10px;line-height:1.8}.yp{background:#d9f5c9;color:#15803d;margin:0 -10px;padding:2px 10px}.yp.loss{background:#fde2e2;color:#dc2626}.yr{text-align:center;font-size:11px;color:#555;padding-bottom:4px}'
-            + '.two{display:flex;gap:10px}.box{flex:1;border:2px solid #2d8a3e;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}'
+            + '.two{display:flex;gap:10px}.box{flex:1;border:2px solid #2d8a3e;border-radius:10px;overflow:hidden;display:block}'
             + '.bh{display:flex;align-items:center;gap:8px;background:#2d8a3e;color:#fff;font-weight:700;padding:6px 10px;font-size:14px}.bh.sp{background:#1f6b2c}'
             + 'table{width:100%;border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid #cfe3c6;text-align:left;font-size:12px}th{background:#f0f8ea;text-align:center}.n{text-align:right;white-space:nowrap}.tot td{background:#d9f5c9;font-weight:700;text-align:center}.tot td.n{text-align:right}'
-            + '.spec{border:2px solid #2d8a3e;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;flex:1}'
-            + '.sgrid{display:flex;flex:1}.si{flex:1 1 0;min-width:0;padding:6px 4px;border-right:1px solid #cfe3c6;text-align:center;display:flex;flex-direction:column;justify-content:space-between}.si:last-child{border-right:0}'
+            + '.spec{border:2px solid #2d8a3e;border-radius:10px;overflow:hidden;display:block}'
+            + '.sgrid{display:flex}.si{flex:1 1 0;min-width:0;padding:6px 4px;border-right:1px solid #cfe3c6;text-align:center;display:flex;flex-direction:column;justify-content:flex-start}.si:last-child{border-right:0}'
             + '.sic{display:flex;justify-content:center}.sl{color:#1f6b2c;font-weight:700;font-size:10px;line-height:1.3;margin-top:4px}.sv{font-size:10px;margin-top:4px;border-bottom:1px dotted #555;padding-bottom:2px;min-height:14px}'
             + '.sbot{display:flex;justify-content:space-around;padding:8px;background:#f6fbf3;border-top:1px solid #cfe3c6}.bi{display:flex;align-items:center;gap:6px;font-size:11px}.bl{color:#1f6b2c;font-weight:700}.bv{border-bottom:1px dotted #555;min-width:120px;padding-bottom:2px}'
             + '.ft{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#2f8f3a,#0f4a1e);color:#fff;border-radius:10px;padding:6px 10px;overflow:hidden}'
@@ -1845,8 +1845,8 @@
                 + rr('ভ্যাকসিন খরচ', cs(expRows, r => r.kind === 'med' && r.note === 'ভ্যাকসিন')) + rr('অন্যান্য খরচ', cs(expRows, r => r.kind === 'note'));
             const topHdr = '<img src="' + RPT_IMG.yrtop + '" alt="" style="width:100%;display:block">';
             return '<div class="pg">'
+                + '<div class="bandwrap">' + topHdr + '</div>'
                 + '<div class="box wk"><table>'
-                + '<tr class="tophd"><td colspan="4">' + topHdr + '</td></tr>'
                 + '<tr><th>' + BDIG(Y) + ' সাল</th><th>মোট বিক্রি (৳)</th><th>মোট খরচ (৳)</th><th>মোট লাভ (৳)</th></tr>' + trs + '</table></div>'
                 + '<div class="two"><div class="box"><div class="bh">' + RI('coins', 28) + '<span>আয়ের খাতের সারসংক্ষেপ</span></div><table><tr><th>আয়ের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + incT + '</table></div>'
                 + '<div class="box"><div class="bh">' + RI('bag', 28) + '<span>খরচের খাতের সারসংক্ষেপ</span></div><table><tr><th>খরচের খাত</th><th class="n">মোট টাকা (৳)</th></tr>' + expT + '</table></div></div>'
@@ -1906,7 +1906,7 @@
                 + '</div>';
         }
         const WK_CSS = '.yrpill{display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,#1f6b2c,#3fae2a);color:#fff;border-radius:999px;padding:6px 22px;width:72%;margin:0 auto}.yt{font-size:26px;font-weight:700}.yd{font-size:20px;font-weight:700}'
-            + '.wk table{flex:0}.wk th,.wk td{text-align:center}.wk td.c{font-weight:700}.wk .n{text-align:right}.neg{color:#dc2626}.wk.box{flex:0}.wk td{padding:4px 10px}.wk th{background:#1f6b2c;color:#fff}.bandwrap{position:relative;container-type:inline-size;width:100%}.bandwrap img{width:100%;display:block}.ov{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;color:#fff;white-space:nowrap;line-height:1}.ov b{color:#fde047;font-weight:700}.mpill{display:flex;align-items:center;gap:12px;border:2px solid #2d8a3e;border-radius:999px;padding:4px 14px;margin:6px 0}.mt{background:#1f6b2c;color:#fff;border-radius:999px;padding:6px 18px;font-size:18px;font-weight:700}.md{font-size:18px;font-weight:700;color:#1f6b2c;margin-left:auto}.wk tr.tophd td{padding:0;border:0;background:#fff}.htxt h1{white-space:nowrap;font-size:26px}.bh{white-space:nowrap;font-size:13px}.sbot{flex-wrap:nowrap}.ft .f1{font-size:15px;white-space:nowrap}.ft .f2{font-size:12px;white-space:nowrap}';
+            + '.wk table{flex:0}.wk th,.wk td{text-align:center}.wk td.c{font-weight:700}.wk .n{text-align:right}.neg{color:#dc2626}.wk.box{flex:0 0 auto;overflow:visible}.pg>*{flex:0 0 auto}.wk td{padding:4px 10px}.wk th{background:#1f6b2c;color:#fff}.bandwrap{position:relative;container-type:inline-size;width:100%}.bandwrap img{width:100%;display:block}.ov{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;color:#fff;white-space:nowrap;line-height:1}.ov b{color:#fde047;font-weight:700}.mpill{display:flex;align-items:center;gap:12px;border:2px solid #2d8a3e;border-radius:999px;padding:4px 14px;margin:6px 0}.mt{background:#1f6b2c;color:#fff;border-radius:999px;padding:6px 18px;font-size:18px;font-weight:700}.md{font-size:18px;font-weight:700;color:#1f6b2c;margin-left:auto}.wk tr.tophd td{padding:0;border:0;background:#fff}.htxt h1{white-space:nowrap;font-size:26px}.bh{white-space:nowrap;font-size:13px}.sbot{flex-wrap:nowrap}.ft .f1{font-size:15px;white-space:nowrap}.ft .f2{font-size:12px;white-space:nowrap}';
 
         function rptBodyHTML(f) {
             return RPT_KIND === 'week' ? wkHTML(f) : RPT_KIND === 'year' ? yrHTML(f) : RPT_KIND === 'month' ? mHTML(f) : rptHTML(f);
@@ -1923,7 +1923,6 @@
         }
         async function rptDownload(f) {
             const kind = RPT_KIND === 'week' ? 'Weekly' : RPT_KIND === 'year' ? 'Yearly' : RPT_KIND === 'month' ? 'Monthly' : 'Total';
-            const stamp = td();
             const box = document.createElement('div');
             box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;';
             box.innerHTML = '<style>' + RPT_CSS + WK_CSS + '</style>' + rptBodyHTML(f);
@@ -1931,14 +1930,15 @@
             try {
                 await loadH2P();
                 await new Promise(r => setTimeout(r, 300));
-                await window.html2pdf().set({
+                const el = box.querySelector('.pg');
+                const pdf = await window.html2pdf().set({
                     margin: 0,
-                    filename: 'Farm-Manager-' + kind + '-' + stamp + '.pdf',
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                    pagebreak: { mode: ['avoid-all'] }
-                }).from(box.querySelector('.pg')).save();
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                }).from(el).toPdf().get('pdf');
+                while (pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages());
+                pdf.save('Farm-Manager-' + kind + '-' + td() + '.pdf');
                 showToast('PDF ডাউনলোড শুরু হয়েছে');
             } catch (e) {
                 showToast('PDF বানানো যায়নি, ইন্টারনেট সংযোগ দেখুন', 'error');
