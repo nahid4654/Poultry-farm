@@ -797,6 +797,9 @@
         const KEYCUR = 'farm-hisab-cur';
         let PROG = 'week', PM = null, PY = null, PWO = 0;
         let PDET = 'exp';
+        window.addEventListener('popstate', () => {
+            if (tab === 'pdet' || tab === 'rptview') { tab = 'prog'; render(false); }
+        });
         let PARTNER_OF = '';
         let FARMS = [], CUR = null, tab = 'dash', YM = null, aiText = '', seeding = false;
         let RAW = { batches: [], feeds: [], buys: [], logs: [], fin: [], chat: [] };
@@ -2310,7 +2313,7 @@
                     return '<div class="pdrow"><span class="pdd">' + esc(r.d) + '</span><span class="pdl"><b>' + esc(r.label) + '</b><small>' + esc(r.note) + (r.by ? ' · ' + esc(r.by) : '') + '</small></span><span class="pda ' + (r.sign < 0 ? 'neg' : 'pos') + '">' + sg + money(r.amt) + '</span>'
                         + (pdetAllowed(r) ? '<button class="s d" data-a="pdel" data-i="' + esc(r.id) + '" data-k="' + r.kind + '" data-u="' + esc(r.uid) + '">মুছুন</button>' : '') + '</div>';
                 }).join('') : '<div class="mu">এই সময়ে কোনো এন্ট্রি নেই।</div>';
-                return '<style>.pdrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(0,0,0,.08)}.pdd{font-size:12px;opacity:.7;min-width:78px}.pdl{flex:1;min-width:0;display:flex;flex-direction:column}.pdl small{opacity:.7}.pda{font-weight:700;white-space:nowrap}.pda.neg{color:#d6453a}.pda.pos{color:#16a34a}</style>'
+                return '<style>.pdrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(0,0,0,.08)}.pdd{font-size:12px;opacity:.7;min-width:78px}.pdl{flex:1;min-width:0;display:flex;flex-direction:column}.pdl small{opacity:.7}.pdl b,.pdl small{overflow-wrap:anywhere;word-break:break-word}.pdrow>*{min-width:0}.pda{font-weight:700;white-space:nowrap}.pda.neg{color:#d6453a}.pda.pos{color:#16a34a}</style>'
                     + '<section><button class="p" data-t="prog">← প্রোগ্রেসে ফিরুন</button></section>'
                     + '<section class="pc"><h2>' + pdetTitle[k] + ' — ' + esc(P.label) + '</h2><div class="mu">মোট: ' + money(total) + '</div>' + list + '</section>'
                     + '<section><button class="p" data-a="pdfdl">PDF ডাউনলোড</button></section>';
@@ -2412,7 +2415,8 @@
             }
             F = build();
             $('strip').innerHTML = (isOwner() && tab === 'batch') ? F.batches.filter(b => age(b) < 120 && live(F, b) > 0).map(b => esc(b.name) + ': প্রতি মুরগির পেছনে ' + tk(bcost(F, b) / live(F, b)) + ' খরচ').join('<br>') : '';
-            $('v').innerHTML = (tab === 'dash' ? '' : '<button class="back" data-t="dash">' + ic('home') + '<span>হোম</span></button>') + V[tab](F);
+            const backTo = (tab === 'pdet' || tab === 'rptview') ? 'prog' : 'dash';
+            $('v').innerHTML = (tab === 'dash' ? '' : '<button class="back" data-t="' + backTo + '">' + ic('home') + '<span>' + (backTo === 'prog' ? 'এক নজরে সব' : 'হোম') + '</span></button>') + V[tab](F);
 
             if (keep) {
                 Object.keys(saved).forEach(id => { const el = $(id); if (el) el.value = saved[id]; });
@@ -2868,10 +2872,10 @@
                 }
                 else if (a === 'rptdl') {
                     RPT_KIND = i === 'week' ? 'week' : i === 'year' ? 'year' : i === 'month' ? 'month' : 'all';
-                    tab = 'rptview'; render(false);
+                    history.pushState({ v: 'rptview' }, ''); tab = 'rptview'; render(false);
                 }
                 else if (a === 'rptprint') { await rptDownload(f); }
-                else if (a === 'pdet') { PDET = i; tab = 'pdet'; render(false); }
+                else if (a === 'pdet') { PDET = i; history.pushState({ v: 'pdet' }, ''); tab = 'pdet'; render(false); }
                 else if (a === 'pdel') {
                     if (!pdetAllowed({ uid: el.getAttribute('data-u') })) { showToast('শুধু নিজের দেওয়া এন্ট্রি মুছতে পারবেন', 'error'); return; }
                     if (!confirm('এই এন্ট্রিটি মুছে ফেলবেন? মোট হিসাবও বদলে যাবে।')) return;
@@ -2906,7 +2910,7 @@
                     box.innerHTML = ((html.match(/<style>[\s\S]*?<\/style>/) || [''])[0]) + ((html.match(/<body>([\s\S]*)<\/body>/) || ['', ''])[1]);
                     document.body.appendChild(box);
                     try {
-                        await savePdf(box, 'Farm-Manager-' + pdetTitle[k] + '-' + td() + '.pdf', false);
+                        await savePdf(box, 'Farm-Manager-' + pdetTitle[PDET] + '-' + td() + '.pdf', false);
                         showToast('PDF ডাউনলোড শুরু হয়েছে');
                     } catch (e) { showToast('PDF বানানো যায়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), 'error'); }
                     finally { box.remove(); }
