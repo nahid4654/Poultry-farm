@@ -1320,7 +1320,7 @@
                 buys,
                 feeds: RAW.feeds.map(x => ({ ...x, rate: fr[x.id] != null ? fr[x.id] : avg })),
                 logs: RAW.logs, hsold: RAW.hsold,
-                meds: by('med'), sales: by('sale'), hsales: by('hsale'), memos: by('memo'), notes: by('note'), buyers: by('buyer')
+                meds: by('med'), sales: by('sale'), hsales: by('hsale'), memos: by('memo'), notes: by('note').filter(n => !/বাচ্চা/.test(String(n.text || ''))), buyers: by('buyer')
             };
         }
 
@@ -1734,8 +1734,8 @@
                 + bandBot('all')
                 + '</div>';
         }
-        const RPT_CSS = '@page{size:A4;margin:0}html,body{margin:0;padding:0}body{font-family:"Noto Sans Bengali","Hind Siliguri",sans-serif;color:#1c2a21;background:#fff}'
-            + '.pg{width:210mm;height:296mm;box-sizing:border-box;padding:8mm;display:flex;flex-direction:column;gap:7px;font-size:11px;overflow:hidden;background:#fff}'
+        const RPT_CSS = '@page{size:A4;margin:0}html,body{margin:0;padding:0}body{font-family:"Noto Sans Bengali","Hind Siliguri",sans-serif;color:#1c2a21;background:#eef6e8}'
+            + '.pg{width:210mm;height:296mm;box-sizing:border-box;padding:8mm;display:flex;flex-direction:column;gap:7px;font-size:11px;overflow:hidden;background:#eef6e8}'
             + '.hdr{display:flex;align-items:center;gap:10px;background:radial-gradient(ellipse at 20% 40%,#ffffff,#eaf7df);border-radius:10px;padding:6px 10px;min-height:96px}'
             + '.htxt{flex:1;text-align:center}.htxt h1{margin:0;font-size:30px;color:#1f5a2f;line-height:1.1}.chip{display:inline-block;background:#1f6b2c;color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:13px;margin-top:4px}.tag{color:#1f6b2c;font-size:11px;margin-top:4px;font-weight:700}'
             + '.hfarm{border-radius:10px;overflow:hidden}'
@@ -1752,7 +1752,7 @@
             + '.sbot{display:flex;justify-content:space-around;padding:8px;background:#f6fbf3;border-top:1px solid #cfe3c6}.bi{display:flex;align-items:center;gap:6px;font-size:11px}.bl{color:#1f6b2c;font-weight:700}.bv{border-bottom:1px dotted #555;min-width:120px;padding-bottom:2px}'
             + '.ft{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#2f8f3a,#0f4a1e);color:#fff;border-radius:10px;padding:6px 10px;overflow:hidden}'
             + '.fl,.fr{opacity:.95}.fc{text-align:center}.f1{font-weight:700;font-size:18px}.f1 em{font-style:normal;color:#fde047}.f2{font-style:italic;font-size:14px;margin-top:4px}.f2 em{font-style:normal;color:#fde047;font-size:17px}';
-        const SCREEN_CSS = '@media screen{body{background:#fff}.pg{width:auto;height:auto;overflow:visible;padding:10px}.hdr,.ban,.ft{}}';
+        const SCREEN_CSS = '@media screen{body{background:#eef6e8}.pg{width:auto;height:auto;overflow:visible;padding:10px}.hdr,.ban,.ft{}}';
         function rptDoc(f, screen) {
             return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc('Farm Manager Pro - সার্বিক রিপোর্ট') + '</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap"><style>' + RPT_CSS + WK_CSS + (screen ? SCREEN_CSS : '') + '</style></head><body>' + (RPT_KIND === 'week' ? wkHTML(f) : RPT_KIND === 'year' ? yrHTML(f) : RPT_KIND === 'month' ? mHTML(f) : rptHTML(f)) + '</body></html>';
         }
@@ -1918,13 +1918,25 @@
         function loadH2P() {
             return window.html2pdf ? Promise.resolve(window.html2pdf) : Promise.reject(new Error('PDF লাইব্রেরি লোড হয়নি'));
         }
+        /* PDF বানানোর সময় বক্সটি স্ক্রিনে দৃশ্যমান একটি সাদা স্তরের ভেতরে থাকে; বাইরে থাকলে ছবি ফাঁকা আসে */
+        function stageAppend(box) {
+            const o = document.createElement('div');
+            o.id = 'pdf-stage';
+            o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;overflow:auto;';
+            o.appendChild(box);
+            document.body.appendChild(o);
+        }
+        function stageRemove(box) {
+            const o = box.parentNode;
+            if (o && o.id === 'pdf-stage') o.remove(); else box.remove();
+        }
         async function savePdf(el, name, onePage) {
             await loadH2P();
             await new Promise(r => setTimeout(r, 300));
             const pdf = await window.html2pdf().set({
                 margin: 0,
                 image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0 },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
             }).from(el).toPdf().get('pdf');
             if (onePage) { while (pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages()); }
@@ -1933,9 +1945,9 @@
         async function rptDownload(f) {
             const kind = RPT_KIND === 'week' ? 'Weekly' : RPT_KIND === 'year' ? 'Yearly' : RPT_KIND === 'month' ? 'Monthly' : 'Total';
             const box = document.createElement('div');
-            box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;';
+            box.style.cssText = 'position:relative;width:210mm;margin:0 auto;background:#eef6e8;';
             box.innerHTML = '<style>' + RPT_CSS + WK_CSS + '</style>' + rptBodyHTML(f);
-            document.body.appendChild(box);
+            stageAppend(box);
             try {
                 await loadH2P();
                 await new Promise(r => setTimeout(r, 300));
@@ -1943,7 +1955,7 @@
                 const pdf = await window.html2pdf().set({
                     margin: 0,
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0 },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
                 }).from(el).toPdf().get('pdf');
                 while (pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages());
@@ -1952,7 +1964,7 @@
             } catch (e) {
                 showToast('PDF বানানো যায়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), 'error');
             } finally {
-                box.remove();
+                stageRemove(box);
             }
         }
         const pdetTotal = (rows, k) => k === 'net' ? rows.reduce((s, r) => s + r.sign * r.amt, 0) : rows.reduce((s, r) => s + r.amt, 0);
@@ -2904,14 +2916,14 @@
                         + '<h2>খরচের তালিকা</h2><table><tr><th>তারিখ</th><th>বিবরণ</th><th>হিসাব</th><th>এন্ট্রি দিয়েছেন</th><th class="n">টাকা</th></tr>' + rowsHtml(exp) + '</table><div class="tot">মোট খরচ: ' + money(expT) + '</div>'
                         + '</body></html>';
                     const box = document.createElement('div');
-                    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;';
+                    box.style.cssText = 'position:relative;width:210mm;margin:0 auto;background:#eef6e8;';
                     box.innerHTML = ((html.match(/<style>[\s\S]*?<\/style>/) || [''])[0]) + ((html.match(/<body>([\s\S]*)<\/body>/) || ['', ''])[1]);
-                    document.body.appendChild(box);
+                    stageAppend(box);
                     try {
                         await savePdf(box, 'Farm-Manager-' + pdetTitle[PDET] + '-' + td() + '.pdf', false);
                         showToast('PDF ডাউনলোড শুরু হয়েছে');
                     } catch (e) { showToast('PDF বানানো যায়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), 'error'); }
-                    finally { box.remove(); }
+                    finally { stageRemove(box); }
                 }
                 else if (a === 'delmemo') { if (!confirm('নোটটি মুছে ফেলবেন?')) return; await deleteDoc(doc(fcol('fin'), i)); done("মুছে ফেলা হয়েছে"); }
                 else if (a === 'addc') {
