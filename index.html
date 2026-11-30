@@ -719,28 +719,28 @@
             const email = (user.email || "").toLowerCase();
             if (email.endsWith(STAFF_DOMAIN)) {
                 const phone = email.replace(STAFF_DOMAIN, "");
-                let name = "স্টাফ", ok = false, ownerUid = "", netErr = false;
+                let name = "স্টাফ", ok = false, ownerUid = "", netErr = false, farmsOf = [];
                 try {
                     const s = await withTO(getDoc(doc(db, "staff", phone)));
-                    if (s.exists()) { name = s.data().name; ok = true; }
+                    if (s.exists()) { name = s.data().name; farmsOf = s.data().farms || []; ok = true; }
                     else {
                         const t = await withTO(getDoc(doc(db, "tstaff", phone)));
-                        if (t.exists()) { name = t.data().name; ownerUid = t.data().ownerUid || ""; ok = true; }
+                        if (t.exists()) { name = t.data().name; ownerUid = t.data().ownerUid || ""; farmsOf = t.data().farms || []; ok = true; }
                     }
                 } catch (_) { netErr = true; }
                 if (!ok && netErr) throw new Error("network");
                 if (!ok) return null;
-                return { role: "staff", name, id: phone, BASE: ownerUid ? ["users", ownerUid] : [] };
+                return { role: "staff", name, id: phone, BASE: ownerUid ? ["users", ownerUid] : [], farms: farmsOf };
             }
             if (await checkIsOwner(email)) {
                 return { role: "owner", name: user.displayName || "মালিক", id: email, BASE: [], owner: true };
             }
-            let partnerOwner = "";
+            let partnerOwner = "", partnerFarms = [];
             try {
                 const p = await withTO(getDoc(doc(db, "partners", email)));
-                if (p.exists() && p.data().ownerUid && p.data().ownerUid !== user.uid) partnerOwner = p.data().ownerUid;
+                if (p.exists() && p.data().ownerUid && p.data().ownerUid !== user.uid) { partnerOwner = p.data().ownerUid; partnerFarms = p.data().farms || []; }
             } catch (_) {}
-            if (partnerOwner) return { role: "owner", name: user.displayName || "পার্টনার", id: email, BASE: ["users", partnerOwner], partnerOf: partnerOwner, owner: true };
+            if (partnerOwner) return { role: "owner", name: user.displayName || "পার্টনার", id: email, BASE: ["users", partnerOwner], partnerOf: partnerOwner, owner: true, farms: partnerFarms };
             return { role: "owner", name: user.displayName || "খামারি", id: email, BASE: ["users", user.uid], owner: true };
         }
 
@@ -757,11 +757,12 @@
             if (cs && cs.uid === user.uid && cs.role) {
                 BASE = cs.BASE || [];
                 if (cs.partnerOf) PARTNER_OF = cs.partnerOf;
+                ALLOWED = (cs.role === 'staff' || cs.partnerOf) ? (cs.farms || []) : null;
                 setupDashboard(cs.role, cs.name, cs.id);
                 if (navigator.onLine) {
                     resolveAccess(user).then(async (a) => {
                         if (!a) { await signOut(auth); return; }
-                        saveSession({ uid: user.uid, role: a.role, name: a.name, id: a.id, BASE: a.BASE, partnerOf: a.partnerOf || null });
+                        saveSession({ uid: user.uid, role: a.role, name: a.name, id: a.id, BASE: a.BASE, partnerOf: a.partnerOf || null, farms: a.farms || [] });
                     }).catch(() => {});
                 }
                 return;
@@ -775,6 +776,7 @@
                 return;
             }
             BASE = a.BASE;
+            ALLOWED = (a.role === 'staff' || a.partnerOf) ? (a.farms || []) : null;
             if (a.partnerOf) { PARTNER_OF = a.partnerOf; showToast("পার্টনার মালিক হিসেবে লগইন হয়েছে!"); }
             else if (a.role === "staff") showToast(`স্বাগতম, ${a.name}!`);
             else if (a.owner && a.BASE.length === 0) showToast("মালিক হিসেবে সফলভাবে লগইন হয়েছে!");
@@ -797,6 +799,11 @@
         const KEYCUR = 'farm-hisab-cur';
         let PROG = 'week', PM = null, PY = null, PWO = 0;
         let PDET = 'exp';
+        let ALLOWED = null;
+        const pickedFarms = (cls) => Array.from(document.querySelectorAll('.' + cls + ':checked')).map(x => x.value);
+        const farmChecks = (cls) => FARMS.length
+            ? '<div class="mu" style="margin-top:6px">খামার বাছুন:</div>' + FARMS.map(x => '<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" class="' + cls + '" value="' + esc(x.id) + '"> ' + esc(x.name || 'খামার') + '</label>').join('')
+            : '<div class="mu">আগে খামার তৈরি করুন।</div>';
         let PARTNER_OF = '';
         let FARMS = [], CUR = null, tab = 'dash', YM = null, aiText = '', seeding = false;
         let RAW = { batches: [], feeds: [], buys: [], logs: [], fin: [], chat: [] };
@@ -838,7 +845,7 @@
         }
 
         function setupDashboard(role, name, id) {
-            try { saveSession({ uid: auth.currentUser ? auth.currentUser.uid : '', role, name, id, BASE, partnerOf: (typeof PARTNER_OF !== 'undefined' ? PARTNER_OF : null) }); } catch (e) {}
+            try { saveSession({ uid: auth.currentUser ? auth.currentUser.uid : '', role, name, id, BASE, partnerOf: (typeof PARTNER_OF !== 'undefined' ? PARTNER_OF : null), farms: ALLOWED || [] }); } catch (e) {}
             const uid = auth.currentUser ? auth.currentUser.uid : '';
             let done = false; try { done = !!localStorage.getItem('chooserDone:' + uid); } catch (e) {}
             if (role === 'owner' && uid && !done) {
@@ -1268,6 +1275,7 @@
         function listenFarms() {
             farmsUnsub = onSnapshot(colx('farms'), async (snap) => {
                 FARMS = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+                if (ALLOWED) FARMS = FARMS.filter(x => ALLOWED.includes(x.id));
                 if (!FARMS.length && isOwner() && !seeding) {
                     seeding = true;
                     try { await setDoc(docx('farms', 'farm-1'), { name: 'খামার ১', ts: Date.now() }); } catch (e) { showToast("খামার তৈরি সমস্যা: " + e.message, "error"); }
@@ -1935,15 +1943,79 @@
             await new Promise(r => setTimeout(r, 300));
             const pdf = await window.html2pdf().set({
                 margin: 0,
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0 },
+                image: { type: 'jpeg', quality: 1 },
+                html2canvas: { scale: 3, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0, logging: false },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
             }).from(el).toPdf().get('pdf');
             if (onePage) { while (pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages()); }
             pdf.save(name);
         }
-        async function rptDownload(f) {
+        /* নতুন PDF ইঞ্জিন (pdf-engine.js) — শুধু PDF বাটনে ক্লিক করলে লোড হয় */
+        const PDF_ENGINE_SRC = 'pdf-engine.js';
+        function loadPdfEngine() {
+            if (window.FMPDF && window.drawTotalReport) return Promise.resolve();
+            return new Promise((res, rej) => {
+                const sc = document.createElement('script');
+                sc.src = PDF_ENGINE_SRC;
+                sc.onload = () => (window.FMPDF && window.drawTotalReport) ? res() : rej(new Error('engine'));
+                sc.onerror = () => rej(new Error('pdf-engine.js লোড হয়নি'));
+                document.head.appendChild(sc);
+            });
+        }
+        /* "মোট" রিপোর্টের তথ্য — আগের HTML রিপোর্টের একই হিসাব */
+        function buildTotalD(f) {
+            const ALL = { inRange: () => true };
+            const incRows = pdetRows(f, ALL, 'inc'), expRows = pdetRows(f, ALL, 'exp');
+            const mon = {};
+            const bump = (rows, side) => rows.forEach(r => { const k = r.d.slice(0, 7); (mon[k] = mon[k] || { inc: 0, exp: 0 })[side] += r.amt; });
+            bump(incRows, 'inc'); bump(expRows, 'exp');
+            const mk = Object.keys(mon).sort();
+            const tInc = sm(f.sales, amt) + sm(f.hsales, hamt);
+            const tExp = sm(f.buys, fc) + sm(f.meds, m => m.v) + sm(f.notes, n => n.v);
+            const profit = tInc - tExp;
+            const mName = (k) => { const [y, m] = k.split('-'); return MNF[+m - 1] + ' ' + BDIG(y); };
+            const best = (fn, pick) => { let b = null; mk.forEach(k => { const v = fn(mon[k]); if (b === null || pick(v, b.v)) b = { k, v }; }); return b; };
+            const hiInc = best(x => x.inc, (a, b) => a > b), loInc = best(x => x.inc, (a, b) => a < b);
+            const hiExp = best(x => x.exp, (a, b) => a > b), hiPro = best(x => x.inc - x.exp, (a, b) => a > b);
+            const loss = best(x => x.inc - x.exp, (a, b) => a < b);
+            const hasLoss = !!loss && loss.v < 0;
+            const first = mk.length ? mk[0] : td().slice(0, 7);
+            const span = Math.max(1, (+td().slice(0, 4) - +first.slice(0, 4)) * 12 + (+td().slice(5, 7) - +first.slice(5, 7)) + 1);
+            const rate = tInc > 0 ? (profit / tInc * 100) : 0;
+            const yrsAll = [...new Set(allDates(f).map(d => d.slice(0, 4)))].sort();
+            const yrs = (yrsAll.length ? yrsAll : [td().slice(0, 4)]).slice(-3);
+            const nowY = td().slice(0, 4);
+            const years = yrs.map(y => {
+                const t = pagg(f, d => d.slice(0, 4) === y);
+                const mm = allDates(f).filter(d => d.slice(0, 4) === y).map(d => +d.slice(5, 7));
+                const br = mm.length ? '(' + BDIG(Math.min(...mm)) + '-' + BDIG(Math.max(...mm)) + ')' : '';
+                return { y, inc: t.inc, exp: t.exp, pr: t.inc - t.exp, hl: y === nowY, br };
+            });
+            const incRowsT = [['ডিম বিক্রি', sm(f.sales, amt)], ['মুরগি বিক্রি', sm(f.hsales, hamt)], ['অন্যান্য', 0]];
+            const expRowsT = [['খাবার', sm(f.buys, fc)], ['ওষুধ', sm(f.meds.filter(m => m.kind !== 'vac'), m => m.v)], ['ভ্যাকসিন খরচ', sm(f.meds.filter(m => m.kind === 'vac'), m => m.v)], ['অন্যান্য খরচ', sm(f.notes, n => n.v)]];
+            const itemOf = (icon, label, b, amount) => ({ icon, label, value: b ? mName(b.k) + ' · ' + bmoney(amount) : '—' });
+            const items = [
+                itemOf('trophy', 'সর্বোচ্চ আয়ের মাস', hiInc, hiInc ? mon[hiInc.k].inc : 0),
+                itemOf('drop', 'সর্বনিম্ন আয়ের মাস', loInc, loInc ? mon[loInc.k].inc : 0),
+                itemOf('coinsr', 'সর্বোচ্চ খরচের মাস', hiExp, hiExp ? mon[hiExp.k].exp : 0),
+                itemOf('up', 'সর্বোচ্চ লাভের মাস', hiPro, hiPro ? mon[hiPro.k].inc - mon[hiPro.k].exp : 0)
+            ];
+            if (hasLoss) items.push(itemOf('drop2', 'সর্বনিম্ন লোকসানের মাস', loss, mon[loss.k].inc - mon[loss.k].exp));
+            return { years, incRows: incRowsT, expRows: expRowsT, incTot: tInc, expTot: tExp, items, avgInc: tInc / span, avgExp: tExp / span, rate };
+        }
+        async function rptDownload(f, silent) {
             const kind = RPT_KIND === 'week' ? 'Weekly' : RPT_KIND === 'year' ? 'Yearly' : RPT_KIND === 'month' ? 'Monthly' : 'Total';
+            if (RPT_KIND === 'all') {
+                try {
+                    await loadPdfEngine();
+                    const eng = await FMPDF.newDoc();
+                    const IM2 = Object.assign({}, RPT_IMG, { allbot: FMPDF_ASSETS.footer });
+                    await drawTotalReport(eng, buildTotalD(f), IM2);
+                    const bytes = await FMPDF.save(eng);
+                    FMPDF.download(bytes, 'Farm-Manager-Total-' + td() + '.pdf');
+                    return;
+                } catch (e) { /* ইঞ্জিন না চললে আগের পথে যাবে */ }
+            }
             const box = document.createElement('div');
             box.style.cssText = 'position:relative;width:210mm;margin:0 auto;background:#eef6e8;';
             box.innerHTML = '<style>' + RPT_CSS + WK_CSS + '</style>' + rptBodyHTML(f);
@@ -1954,13 +2026,13 @@
                 const el = box.querySelector('.pg');
                 const pdf = await window.html2pdf().set({
                     margin: 0,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0 },
+                    image: { type: 'jpeg', quality: 1 },
+                    html2canvas: { scale: 3, useCORS: true, backgroundColor: '#eef6e8', scrollX: 0, scrollY: 0, logging: false },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
                 }).from(el).toPdf().get('pdf');
                 while (pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages());
                 pdf.save('Farm-Manager-' + kind + '-' + td() + '.pdf');
-                showToast('PDF ডাউনলোড শুরু হয়েছে');
+                if (!silent) showToast('PDF ডাউনলোড শুরু হয়েছে');
             } catch (e) {
                 showToast('PDF বানানো যায়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), 'error');
             } finally {
@@ -2330,11 +2402,21 @@
             },
             rptview(f) {
                 return '<style>.rptbar{margin-bottom:8px}.rptwrap{position:relative}.rptframe{width:100%;height:74vh;min-height:420px;border:1px solid #cfe3c6;border-radius:12px;background:#fff;display:block}'
-                    + '.rptdl{position:absolute;right:12px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:0;background:#1f6b2c !important;color:#fff !important;font-size:15px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.35);cursor:pointer}'
-                    + '.rptdl svg{width:20px;height:20px;flex:0 0 20px}</style>'
+                    + '.dlanim{position:absolute;right:12px;top:12px;z-index:5;cursor:pointer;display:block;width:46px;height:46px}'
+                    + '.dlanim .dl-input{display:none}'
+                    + '.dlanim .dl-circle{position:relative;display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:#2d6a3e;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.35);transition:all .3s ease}'
+                    + '.dlanim .dl-circle::before{content:"";position:absolute;left:0;top:0;width:100%;height:0;background:#1a4d26}'
+                    + '.dlanim .dl-icon{width:24px;height:24px;fill:none;stroke:#fff;position:relative;transition:all .3s ease}'
+                    + '.dlanim .dl-square{position:absolute;width:12px;height:12px;border-radius:2px;background:#fff;opacity:0;visibility:hidden;transition:all .3s ease}'
+                    + '.dlanim .dl-input:checked + .dl-circle{animation:dlPulse 1s forwards}'
+                    + '.dlanim .dl-input:checked + .dl-circle::before{animation:dlFill 2.5s ease-in-out forwards}'
+                    + '.dlanim .dl-input:checked + .dl-circle .dl-icon{opacity:0;visibility:hidden}'
+                    + '.dlanim .dl-input:checked ~ .dl-circle .dl-square{opacity:1;visibility:visible}'
+                    + '@keyframes dlPulse{0%{transform:scale(.95)}70%{transform:scale(1)}100%{transform:scale(.95)}}'
+                    + '@keyframes dlFill{from{height:0}to{height:100%}}</style>'
                     + '<section class="rptbar"><button class="p" data-t="prog">← এক নজরে সব</button></section>'
                     + '<div class="rptwrap"><iframe class="rptframe" srcdoc="' + esc(rptDoc(f, true)) + '"></iframe>'
-                    + '<button class="rptdl" data-a="rptprint" data-i="all" aria-label="ডাউনলোড করুন" title="ডাউনলোড করুন"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6 1.4 1.4L12 16.9 7 11l1.4-1.4L12 13.2V3zM5 19h14v2H5z"/></svg><span>ডাউনলোড করুন</span></button></div>';
+                    + '<label class="dlanim"><input type="checkbox" class="dl-input" data-a="rptprint" data-i="all" aria-label="ডাউনলোড করুন"><span class="dl-circle"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 14-4-4m4 4 4-4"/></svg><span class="dl-square"></span></span></label></div>';
             },
             settings(f) {
                 return '<section><button class="p" data-t="profile">← প্রোফাইল</button></section>'
@@ -2389,8 +2471,8 @@
                 if (!isOwner()) return onlyOwner();
                 const o = (TEAM.ownerList || []).map(x => x.email).map(e => { const ob = (TEAM.ownerList || []).find(z => z.email === e) || {}; return '<div class="row"><div style="word-break:break-all"><b>' + esc(e === ME.id ? ME.name : (ob.name || e.split('@')[0])) + '</b><div class="mu">' + esc(e) + '</div></div><div>' + ((e === primaryOwnerEmail.toLowerCase() || e === ME.id) ? '<span class="tag">' + (e === ME.id ? 'আপনি' : 'প্রধান') + '</span>' : '<button class="s d" data-a="delowner" data-i="' + esc(e) + '">সরান</button>') + '</div></div>'; }).join('');
                 const s = TEAM.staff.map(x => '<div class="row"><div>' + esc(x.name) + '<div class="mu">' + esc(x.phone) + '</div></div><div><button class="s d" data-a="delstaff" data-i="' + esc(x.phone) + '">সরান</button></div></div>').join('');
-                return ('<section><h2>পার্টনার মালিক (Co-Owner)</h2><div class="mu">পার্টনারের জিমেইল যোগ করুন। সে গুগল দিয়ে লগইন করলে মালিকের মতো সব হিসাব দেখতে ও লিখতে পারবে।</div><label style="margin-top:8px">জিমেইল<input type="email" id="new-owner-email" placeholder="partner@gmail.com"></label><button class="p" data-a="addowner">মালিক যোগ করুন</button><div style="margin-top:8px">' + (o || '<div class="mu">লোড হচ্ছে...</div>') + '</div></section>')
-                    + '<section><h2>স্টাফ / কর্মী</h2><div class="mu">মোবাইল নম্বর ও পিন (কমপক্ষে ৬ অক্ষর) দিন। স্টাফ শুধু খাবার ও ডিম/মৃত্যুর হিসাব দিতে পারবে, টাকার হিসাব দেখতে পাবে না।</div><div class="g2" style="margin-top:8px"><label>কর্মীর নাম<input id="new-staff-name"></label><label>মোবাইল নম্বর<input id="new-staff-phone" inputmode="tel"></label></div><label>লগইন পিন (কমপক্ষে ৬)<input id="new-staff-pin"></label><button class="p" data-a="addstaff">স্টাফ সেভ করুন</button><div style="margin-top:8px">' + (s || '<div class="mu">কোনো স্টাফ নেই।</div>') + '</div></section>';
+                return ('<section><h2>পার্টনার মালিক (Co-Owner)</h2><div class="mu">পার্টনারের জিমেইল যোগ করুন। সে গুগল দিয়ে লগইন করলে মালিকের মতো সব হিসাব দেখতে ও লিখতে পারবে।</div>' + farmChecks('tf-partner') + '<label style="margin-top:8px">জিমেইল<input type="email" id="new-owner-email" placeholder="partner@gmail.com"></label><button class="p" data-a="addowner">মালিক যোগ করুন</button><div style="margin-top:8px">' + (o || '<div class="mu">লোড হচ্ছে...</div>') + '</div></section>')
+                    + '<section><h2>স্টাফ / কর্মী</h2><div class="mu">মোবাইল নম্বর ও পিন (কমপক্ষে ৬ অক্ষর) দিন। স্টাফ শুধু খাবার ও ডিম/মৃত্যুর হিসাব দিতে পারবে, টাকার হিসাব দেখতে পাবে না।</div><div class="g2" style="margin-top:8px"><label>কর্মীর নাম<input id="new-staff-name"></label><label>মোবাইল নম্বর<input id="new-staff-phone" inputmode="tel"></label></div>' + farmChecks('tf-staff') + '<label>লগইন পিন (কমপক্ষে ৬)<input id="new-staff-pin"></label><button class="p" data-a="addstaff">স্টাফ সেভ করুন</button><div style="margin-top:8px">' + (s || '<div class="mu">কোনো স্টাফ নেই।</div>') + '</div></section>';
             }
         };
 
@@ -2414,6 +2496,7 @@
             const navOn = tab;
 
             const sel = FARMS.map(x => '<option value="' + esc(x.id) + '"' + (x.id === CUR ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+            if ($('farm')) $('farm').style.display = (ALLOWED && ALLOWED.length <= 1) ? 'none' : '';
             if (sel !== lastFarmSel) { $('farm').innerHTML = sel; lastFarmSel = sel; }
             const nav = tabs.map(t => '<button data-t="' + t[0] + '"' + (t[0] === navOn ? ' class="on"' : '') + '>' + t[1] + '</button>').join('');
             if (nav !== lastNav) { $('nav').innerHTML = nav; lastNav = nav; }
@@ -2884,7 +2967,7 @@
                     RPT_KIND = i === 'week' ? 'week' : i === 'year' ? 'year' : i === 'month' ? 'month' : 'all';
                     history.pushState({ v: 'rptview' }, ''); tab = 'rptview'; render(false);
                 }
-                else if (a === 'rptprint') { await rptDownload(f); }
+                else if (a === 'rptprint') { await rptDownload(f, true); }
                 else if (a === 'pdet') { PDET = i; history.pushState({ v: 'pdet' }, ''); tab = 'pdet'; render(false); }
                 else if (a === 'pdel') {
                     if (!pdetAllowed({ uid: el.getAttribute('data-u') })) { showToast('শুধু নিজের দেওয়া এন্ট্রি মুছতে পারবেন', 'error'); return; }
@@ -3079,10 +3162,11 @@
                 else if (a === 'addowner') {
                     const email = val('new-owner-email').toLowerCase().trim();
                     if (need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'সঠিক জিমেইল লিখুন')) return;
+                    const pickedPartnerFarms = pickedFarms('tf-partner'); if (BASE.length && need(pickedPartnerFarms.length > 0, 'কমপক্ষে একটি খামার বাছুন')) return;
                     if (BASE.length) {
                         const ex = await getDoc(doc(db, 'partners', email));
                         if (ex.exists() && ex.data().ownerUid !== farmUid()) { alert('এই জিমেইল অন্য একটি খামারের পার্টনার হিসেবে আছে।'); return; }
-                        await setDoc(doc(db, 'partners', email), { email, ownerUid: farmUid(), addedBy: ME.name, addedAt: serverTimestamp() });
+                        await setDoc(doc(db, 'partners', email), { email, ownerUid: farmUid(), farms: pickedPartnerFarms, addedBy: ME.name, addedAt: serverTimestamp() });
                     } else await setDoc(doc(db, 'owners', email), { email, addedBy: ME.name, addedAt: serverTimestamp() });
                     showToast("নতুন মালিকের জিমেইল যুক্ত হয়েছে!"); await loadTeam();
                 }
@@ -3093,6 +3177,7 @@
                     await deleteDoc(doc(db, BASE.length ? 'partners' : 'owners', i)); showToast("সরানো হয়েছে"); await loadTeam();
                 }
                 else if (a === 'addstaff') {
+                    const pickedStaffFarms = pickedFarms('tf-staff'); if (need(pickedStaffFarms.length > 0, 'কমপক্ষে একটি খামার বাছুন')) return;
                     const name = val('new-staff-name').trim(), phone = val('new-staff-phone').trim(), pin = val('new-staff-pin').trim();
                     if (need(name && /^\d{6,15}$/.test(phone), 'কর্মীর নাম ও সঠিক মোবাইল নম্বর (শুধু ইংরেজি সংখ্যা) লিখুন')) return;
                     if (pin.length < 6) { showToast("পিন কমপক্ষে ৬ অক্ষরের হতে হবে।", "error"); return; }
@@ -3115,7 +3200,7 @@
                         // অ্যাকাউন্ট আগেই আছে (আগে সরানো স্টাফ): শুধু তালিকায় আবার যোগ হবে, পিন আগেরটাই থাকবে
                         showToast("এই নম্বরের অ্যাকাউন্ট আগে থেকেই আছে, তালিকায় যোগ করা হলো (পিন আগেরটাই)।");
                     }
-                    await setDoc(doc(db, BASE.length ? 'tstaff' : 'staff', phone), BASE.length ? { name, phone, ownerUid: farmUid(), addedAt: serverTimestamp() } : { name, phone, addedAt: serverTimestamp() });
+                    await setDoc(doc(db, BASE.length ? 'tstaff' : 'staff', phone), BASE.length ? { name, phone, ownerUid: farmUid(), farms: pickedStaffFarms, addedAt: serverTimestamp() } : { name, phone, farms: pickedStaffFarms, addedAt: serverTimestamp() });
                     showToast("কর্মীর অ্যাকাউন্ট তৈরি হয়েছে!"); await loadTeam();
                     ['new-staff-name', 'new-staff-phone', 'new-staff-pin'].forEach(x => { if ($(x)) $(x).value = ''; });
                 }
