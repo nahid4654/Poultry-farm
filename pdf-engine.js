@@ -740,3 +740,170 @@ async function drawTotalReport(eng, D, IM) {
   var fH = W * 236 / 1024, fy = 842 - M - fH;
   await FMPDF.image(eng, P, IM.allbot, X, fy, W, fH);
 }
+
+/* সাপ্তাহিক, মাসিক ও বাৎসরিক রিপোর্ট — সরাসরি লেখা PDF-এ */
+var RB = {
+  nf: function (n) { return String(Math.round(n || 0).toLocaleString('en-IN')).replace(/[0-9]/g, function (d) { return '০১২৩৪৫৬৭৮৯'[+d]; }); },
+  money: function (n) { return '৳ ' + RB.nf(n); },
+  bn: function (t) { return String(t).replace(/[0-9]/g, function (d) { return '০১২৩৪৫৬৭৮৯'[+d]; }); },
+  GREEN: [45, 138, 62], DKG: [31, 107, 44], LTG: [240, 248, 234], TOTG: [217, 245, 201],
+  INK: [28, 42, 33], RED: [220, 38, 38], WHITE: [255, 255, 255], MUTED: [85, 85, 85], LINE: [207, 227, 198]
+};
+
+async function rbPrep(IM) {
+  for (var k in IM) { if (IM[k] && IM[k].indexOf('data:image/png') !== 0) IM[k] = await FMPDF.imageFromSrc(IM[k]); }
+  return IM;
+}
+
+/* টেবিল: headers, rows (প্রতি সারিতে cells), total (cells বা null), nRows (ফাঁকা সারিসহ) */
+function rbTable(P, x, y, w, title, headers, widths, rows, total, nRows, rowH) {
+  var hdrH = title ? 26 : 0, colH = 20, h = rowH || 20;
+  var n = Math.max(nRows || rows.length, rows.length);
+  var totH = total ? h : 0;
+  var H = hdrH + colH + n * h + totH;
+  FMPDF.rect(P, x, y, w, H, RB.WHITE, RB.GREEN, 1.5, 9);
+  if (title) {
+    FMPDF.rect(P, x, y, w, hdrH, RB.GREEN, null, 0, 9);
+    FMPDF.text(P, title, x + 10, y + 17, 11, RB.WHITE);
+  }
+  var cy = y + hdrH;
+  FMPDF.rect(P, x, cy, w, colH, RB.LTG, null);
+  var cx = x;
+  headers.forEach(function (t, i) {
+    var cw = w * widths[i];
+    FMPDF.text(P, t, i === 0 ? cx + 10 : cx + cw - 10, cy + 14, 9, RB.INK, i === 0 ? null : 'right');
+    cx += cw;
+  });
+  var ry = cy + colH;
+  for (var r = 0; r < n; r++) {
+    var row = rows[r];
+    if (row) {
+      var rx = x;
+      row.forEach(function (t, i) {
+        var cw = w * widths[i];
+        FMPDF.text(P, t, i === 0 ? rx + 10 : rx + cw - 10, ry + 14, 9.5, RB.INK, i === 0 ? null : 'right');
+        rx += cw;
+      });
+    }
+    FMPDF.line(P, x, ry + h, x + w, ry + h, RB.LINE, 0.6);
+    ry += h;
+  }
+  if (total) {
+    FMPDF.rect(P, x, ry, w, h, RB.TOTG, null);
+    var tx = x;
+    total.forEach(function (t, i) {
+      var cw = w * widths[i];
+      FMPDF.text(P, t, i === 0 ? tx + 10 : tx + cw - 10, ry + 14, 10, RB.INK, i === 0 ? null : 'right');
+      tx += cw;
+    });
+  }
+  return H;
+}
+
+/* বিশেষ হিসাব: items [{icon,label,value}] */
+async function rbSpecial(eng, P, y, items, IM) {
+  var W = 515, X = 40, spH = 128, n = items.length, colW = W / n;
+  FMPDF.rect(P, X, y, W, spH, RB.WHITE, RB.GREEN, 1.5, 9);
+  FMPDF.rect(P, X, y, W, 26, RB.DKG, null, 0, 9);
+  await FMPDF.image(eng, P, IM.star, X + 8, y + 3, 20, 20);
+  FMPDF.text(P, 'বিশেষ হিসাব', X + 36, y + 17, 12, RB.WHITE);
+  var iy = y + 30;
+  for (var k = 0; k < n; k++) {
+    var it = items[k], ix = X + k * colW;
+    if (k > 0) FMPDF.line(P, ix, iy, ix, y + spH - 34, RB.LINE, 0.6);
+    await FMPDF.image(eng, P, IM[it.icon], ix + colW / 2 - 13, iy, 26, 26);
+    FMPDF.text(P, it.label, ix + colW / 2, iy + 42, 9.5, [22, 101, 52], 'center');
+    FMPDF.rect(P, ix + 6, iy + 50, colW - 12, 18, null, RB.GREEN, 0.8, 9);
+    FMPDF.text(P, it.value || '—', ix + colW / 2, iy + 62, 8, RB.INK, 'center');
+  }
+  var by = y + spH - 26;
+  FMPDF.line(P, X, by - 6, X + W, by - 6, RB.LINE, 0.6);
+  return spH;
+}
+
+async function rbBottom(eng, P, y, avgInc, avgExp, rate, IM) {
+  var X = 40, W = 515;
+  var bi = [['calc', 'মাসিক গড় আয়', RB.money(avgInc)], ['calc', 'মাসিক গড় খরচ', RB.money(avgExp)], ['pct', 'মোট লাভের হার', RB.bn(Number(rate).toFixed(1)) + ' %']];
+  for (var b = 0; b < 3; b++) {
+    var bxx = X + b * (W / 3) + 10;
+    await FMPDF.image(eng, P, IM[bi[b][0]], bxx, y, 18, 18);
+    FMPDF.text(P, bi[b][1], bxx + 24, y + 8, 9, [22, 101, 52]);
+    FMPDF.text(P, ': ' + bi[b][2], bxx + 24, y + 21, 9.5, RB.INK);
+  }
+}
+
+function rbPill(P, x, y, w, h, label, value) {
+  FMPDF.rect(P, x, y, w, h, RB.WHITE, RB.GREEN, 1.5, h / 2);
+  FMPDF.rect(P, x + 4, y + 4, w * 0.5, h - 8, RB.DKG, null, 0, (h - 8) / 2);
+  FMPDF.text(P, label, x + 4 + w * 0.25, y + h / 2 + 5, 13, RB.WHITE, 'center');
+  FMPDF.text(P, value, x + w - 14, y + h / 2 + 5, 13, RB.DKG, 'right');
+}
+
+async function drawWeekReport(eng, D, IM) {
+  IM = await rbPrep(IM);
+  var X = 40, W = 515, M = 18, P = FMPDF.addPage(eng, 595, 842);
+  var bh = W * 240 / 1024;
+  await FMPDF.image(eng, P, IM.wktop, X, M, W, bh);
+  FMPDF.text(P, 'খামারের সাপ্তাহিক রিপোর্ট', X + W * 0.501, M + bh * 0.58 + 7, 19, RB.WHITE, 'center');
+  var y = M + bh + 12;
+  FMPDF.rect(P, X + W * 0.14, y, W * 0.72, 30, RB.GREEN, null, 0, 15);
+  await FMPDF.image(eng, P, IM.cal, X + W * 0.14 + 12, y + 5, 20, 20);
+  FMPDF.text(P, D.pill, X + W * 0.5, y + 20, 13, RB.WHITE, 'center');
+  y += 44;
+  var days = D.days.map(function (d) { return [d.name, RB.nf(d.inc), RB.nf(d.exp), (d.pr < 0 ? '−' : '') + RB.nf(Math.abs(d.pr))]; });
+  var tot = ['মোট', RB.nf(D.incTot), RB.nf(D.expTot), (D.profit < 0 ? '−' : '') + RB.nf(Math.abs(D.profit))];
+  y += rbTable(P, X, y, W, null, ['দিন', 'মোট বিক্রি (৳)', 'মোট খরচ (৳)', 'মোট লাভ (৳)'], [0.28, 0.24, 0.24, 0.24], days, tot, 7, 17) + 14;
+  var bw = 252, bx2 = X + W - bw;
+  var hI = rbBox(P, X, y, bw, 'আয়ের খাতের সারসংক্ষেপ', 'আয়ের খাত', D.incRows, D.incTot, 'মোট আয়');
+  rbBox(P, bx2, y, bw, 'খরচের খাতের সারসংক্ষেপ', 'খরচের খাত', D.expRows, D.expTot, 'মোট খরচ');
+  y += hI + 14;
+  y += await rbSpecial(eng, P, y, D.items, IM) + 6;
+  await rbBottom(eng, P, y + 2, D.avgInc, D.avgExp, D.rate, IM);
+  var fH = W * 138 / 1024;
+  await FMPDF.image(eng, P, IM.wkbot, X, 842 - M - fH, W, fH);
+  FMPDF.text(P, 'সাপ্তাহিক রিপোর্ট', X + W * 0.585, 842 - M - fH + fH * 0.45, 15, [253, 224, 71]);
+}
+
+function rbBox(P, x, y, w, title, colName, rows, totVal, totLabel) {
+  return rbTable(P, x, y, w, title, [colName, 'মোট টাকা (৳)'], [0.5, 0.5], rows.map(function (r) { return [r[0], RB.nf(r[1])]; }), [totLabel, RB.nf(totVal)], 4, 18);
+}
+
+async function drawMonthReport(eng, D, IM) {
+  IM = await rbPrep(IM);
+  var X = 40, W = 515, M = 18, P = FMPDF.addPage(eng, 595, 842);
+  var bh = W * 296 / 1024;
+  await FMPDF.image(eng, P, IM.mtop, X, M, W, bh);
+  FMPDF.text(P, 'খামারের মাসিক রিপোর্ট', X + W * 0.4985, M + bh * 0.4175 + 7, 19, RB.WHITE, 'center');
+  var y = M + bh + 10;
+  await FMPDF.image(eng, P, IM.cal, X + 8, y + 6, 24, 24);
+  rbPill(P, X + 40, y, W - 40, 36, 'মাসের সঠিক হিসাব', D.monthLabel);
+  y += 50;
+  var wk = D.weeks.map(function (w) { return [w.label, RB.nf(w.inc), RB.nf(w.exp), (w.pr < 0 ? '−' : '') + RB.nf(Math.abs(w.pr))]; });
+  y += rbTable(P, X, y, W, null, ['বিবরণ', 'মোট বিক্রি (৳)', 'মোট খরচ (৳)', 'মোট লাভ (৳)'], [0.28, 0.24, 0.24, 0.24], wk, null, 5, 22) + 14;
+  var bw = 252, bx2 = X + W - bw;
+  var hI = rbBox(P, X, y, bw, 'আয়ের খাতের সারসংক্ষেপ', 'আয়ের খাত', D.incRows, D.incTot, 'মোট আয়');
+  rbBox(P, bx2, y, bw, 'খরচের খাতের সারসংক্ষেপ', 'খরচের খাত', D.expRows, D.expTot, 'মোট খরচ');
+  y += hI + 14;
+  y += await rbSpecial(eng, P, y, D.items, IM) + 6;
+  await rbBottom(eng, P, y + 2, D.avgInc, D.avgExp, D.rate, IM);
+  var fH = W * 176 / 1024;
+  await FMPDF.image(eng, P, IM.mbot, X, 842 - M - fH, W, fH);
+  FMPDF.text(P, 'মাসিক রিপোর্ট', X + W * 0.585, 842 - M - fH + fH * 0.36, 15, [253, 224, 71]);
+}
+
+async function drawYearReport(eng, D, IM) {
+  IM = await rbPrep(IM);
+  var X = 40, W = 515, M = 18, P = FMPDF.addPage(eng, 595, 842);
+  var bh = W * 240 / 1024;
+  await FMPDF.image(eng, P, IM.yrtop, X, M, W, bh);
+  var y = M + bh + 12;
+  y += rbTable(P, X, y, W, null, [D.yearLabel, 'মোট বিক্রি (৳)', 'মোট খরচ (৳)', 'মোট লাভ (৳)'], [0.28, 0.24, 0.24, 0.24], D.months, null, 12, 17) + 14;
+  var bw = 252, bx2 = X + W - bw;
+  var hI = rbBox(P, X, y, bw, 'আয়ের খাতের সারসংক্ষেপ', 'আয়ের খাত', D.incRows, D.incTot, 'মোট আয়');
+  rbBox(P, bx2, y, bw, 'খরচের খাতের সারসংক্ষেপ', 'খরচের খাত', D.expRows, D.expTot, 'মোট খরচ');
+  y += hI + 14;
+  y += await rbSpecial(eng, P, y, D.items, IM) + 6;
+  await rbBottom(eng, P, y + 2, D.avgInc, D.avgExp, D.rate, IM);
+  var fH = W * 138 / 1024;
+  await FMPDF.image(eng, P, IM.yrbot, X, 842 - M - fH, W, fH);
+}

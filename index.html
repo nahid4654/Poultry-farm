@@ -2003,16 +2003,129 @@
             if (hasLoss) items.push(itemOf('drop2', 'সর্বনিম্ন লোকসানের মাস', loss, mon[loss.k].inc - mon[loss.k].exp));
             return { years, incRows: incRowsT, expRows: expRowsT, incTot: tInc, expTot: tExp, items, avgInc: tInc / span, avgExp: tExp / span, rate };
         }
+        /* সাপ্তাহিক / মাসিক / বাৎসরিক রিপোর্টের তথ্য (নতুন ইঞ্জিনের জন্য) */
+        function pdfNum(n) { return BDIG(Math.round(n || 0).toLocaleString('en-IN')); }
+        function pdfCats(incRows, expRows) {
+            const cs = (rows, pk) => rows.filter(pk).reduce((x, r) => x + r.amt, 0);
+            return {
+                incRows: [['ডিম বিক্রি', cs(incRows, r => r.kind === 'sale')], ['মুরগি বিক্রি', cs(incRows, r => r.kind === 'hsale')], ['অন্যান্য', 0]],
+                expRows: [['খাবার', cs(expRows, r => r.kind === 'buy')], ['ওষুধ', cs(expRows, r => r.kind === 'med' && r.note === 'ঔষধ')], ['ভ্যাকসিন খরচ', cs(expRows, r => r.kind === 'med' && r.note === 'ভ্যাকসিন')], ['অন্যান্য খরচ', cs(expRows, r => r.kind === 'note')]]
+            };
+        }
+        function pdfPick(list, fn, cmp) { let b = null; list.forEach(x => { const v = fn(x); if (b === null || cmp(v, b.v)) b = { x, v }; }); return b; }
+        function pdfAvgSpan(f) {
+            const ds = allDates(f); const first = ds.length ? ds[0] : td();
+            return Math.max(1, (+td().slice(0, 4) - +first.slice(0, 4)) * 12 + (+td().slice(5, 7) - +first.slice(5, 7)) + 1);
+        }
+        function buildWeekD(f) {
+            const { start, end } = wkRange();
+            const P = { inRange: (d) => d >= start && d <= end };
+            const incRows = pdetRows(f, P, 'inc'), expRows = pdetRows(f, P, 'exp');
+            const days = []; for (let k = 0; k < 7; k++) days.push(addDays(start, k));
+            const dv = {}; days.forEach(ds => { dv[ds] = { inc: 0, exp: 0 }; });
+            incRows.forEach(r => { if (dv[r.d]) dv[r.d].inc += r.amt; });
+            expRows.forEach(r => { if (dv[r.d]) dv[r.d].exp += r.amt; });
+            const WDN = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+            const wdi = (ds) => new Date(ds + 'T00:00:00').getDay();
+            const sorted = days.slice().sort((x, y) => wdi(x) - wdi(y));
+            const dnum = (ds) => BDIG(+ds.slice(8, 10));
+            const tInc = sm(days, ds => dv[ds].inc), tExp = sm(days, ds => dv[ds].exp), profit = tInc - tExp;
+            const pick = (fn, cmp) => pdfPick(days, ds => fn(dv[ds]), cmp);
+            const at = (b) => b ? WDN[wdi(b.x)] + ' (' + dnum(b.x) + ')' : '—';
+            const hiInc = pick(v => v.inc, (a, b) => a > b), loInc = pick(v => v.inc, (a, b) => a < b);
+            const hiExp = pick(v => v.exp, (a, b) => a > b), hiPro = pick(v => v.inc - v.exp, (a, b) => a > b), loss = pick(v => v.inc - v.exp, (a, b) => a < b);
+            const span = pdfAvgSpan(f), all = pagg(f, () => true);
+            const items = [
+                { icon: 'trophy', label: 'সর্বোচ্চ আয়ের দিন', value: hiInc ? at(hiInc) + ' · ' + bmoney(dv[hiInc.x].inc) : '—' },
+                { icon: 'drop', label: 'সর্বনিম্ন আয়ের দিন', value: loInc ? at(loInc) + ' · ' + bmoney(dv[loInc.x].inc) : '—' },
+                { icon: 'coinsr', label: 'সর্বোচ্চ খরচের দিন', value: hiExp ? at(hiExp) + ' · ' + bmoney(dv[hiExp.x].exp) : '—' },
+                { icon: 'up', label: 'সর্বোচ্চ লাভের দিন', value: hiPro ? at(hiPro) + ' · ' + bmoney(dv[hiPro.x].inc - dv[hiPro.x].exp) : '—' }
+            ];
+            if (loss && loss.v < 0) items.push({ icon: 'drop2', label: 'সর্বনিম্ন লোকসানের দিন', value: at(loss) + ' · ' + bmoney(dv[loss.x].inc - dv[loss.x].exp) });
+            const c = pdfCats(incRows, expRows);
+            return {
+                pill: BDIG(end.slice(0, 4)) + ' সাল · ' + MNF[+end.slice(5, 7) - 1] + ' (' + dnum(start) + '-' + dnum(end) + ')',
+                days: sorted.map(ds => ({ name: WDN[wdi(ds)], inc: dv[ds].inc, exp: dv[ds].exp, pr: dv[ds].inc - dv[ds].exp })),
+                incTot: tInc, expTot: tExp, profit, incRows: c.incRows, expRows: c.expRows, items,
+                avgInc: all.inc / span, avgExp: all.exp / span, rate: tInc > 0 ? profit / tInc * 100 : 0
+            };
+        }
+        function buildMonthD(f) {
+            const ym = PM || td().slice(0, 7);
+            const [yy, mm] = ym.split('-').map(Number);
+            const dim = new Date(yy, mm, 0).getDate();
+            const pad = (n) => String(n).padStart(2, '0');
+            const base = yy + '-' + pad(mm) + '-';
+            const weeks = [[1, 7, '১ম'], [8, 14, '২য়'], [15, 21, '৩য়'], [22, 28, '৪র্থ'], [29, 31, '৫ম']].map(([a, b, lab]) => ({ s: base + pad(a), e: base + pad(Math.min(b, dim)), lab: lab + ' সপ্তাহ', empty: a > dim }));
+            const wv = weeks.map(w => {
+                const P = { inRange: (d) => !w.empty && d >= w.s && d <= w.e };
+                const inc = pdetRows(f, P, 'inc').reduce((x, r) => x + r.amt, 0);
+                const exp = pdetRows(f, P, 'exp').reduce((x, r) => x + r.amt, 0);
+                return { label: w.lab, inc, exp, pr: inc - exp };
+            });
+            const M = { inRange: (d) => d.slice(0, 7) === ym };
+            const incRows = pdetRows(f, M, 'inc'), expRows = pdetRows(f, M, 'exp');
+            const tInc = sm(wv, x => x.inc), tExp = sm(wv, x => x.exp), profit = tInc - tExp;
+            const pick = (key, cmp) => pdfPick(wv, x => x[key], cmp);
+            const hiInc = pick('inc', (a, b) => a > b), loInc = pick('inc', (a, b) => a < b), hiExp = pick('exp', (a, b) => a > b), hiPro = pick('pr', (a, b) => a > b), loss = pick('pr', (a, b) => a < b);
+            const items = [
+                { icon: 'trophy', label: 'সর্বোচ্চ আয়ের সপ্তাহ', value: hiInc ? hiInc.x.label + ' · ' + bmoney(hiInc.x.inc) : '—' },
+                { icon: 'drop', label: 'সর্বনিম্ন আয়ের সপ্তাহ', value: loInc ? loInc.x.label + ' · ' + bmoney(loInc.x.inc) : '—' },
+                { icon: 'coinsr', label: 'সর্বোচ্চ খরচের সপ্তাহ', value: hiExp ? hiExp.x.label + ' · ' + bmoney(hiExp.x.exp) : '—' },
+                { icon: 'up', label: 'সর্বোচ্চ লাভের সপ্তাহ', value: hiPro ? hiPro.x.label + ' · ' + bmoney(hiPro.x.pr) : '—' }
+            ];
+            if (loss && loss.x.pr < 0) items.push({ icon: 'drop2', label: 'সর্বোচ্চ লোকসানের সপ্তাহ', value: loss.x.label + ' · ' + bmoney(loss.x.pr) });
+            const c = pdfCats(incRows, expRows);
+            return {
+                monthLabel: MNF[mm - 1] + ' ' + BDIG(yy),
+                weeks: wv.map(w => ({ label: BDIG(w.label), inc: w.inc, exp: w.exp, pr: w.pr })),
+                incTot: tInc, expTot: tExp, incRows: c.incRows, expRows: c.expRows, items,
+                avgInc: tInc / dim, avgExp: tExp / dim, rate: tInc > 0 ? profit / tInc * 100 : 0
+            };
+        }
+        function buildYearD(f) {
+            const Y = String(PY || td().slice(0, 4));
+            const cur = td().slice(0, 7);
+            const ms = []; for (let m = 1; m <= 12; m++) ms.push(Y + '-' + String(m).padStart(2, '0'));
+            const P = { inRange: (d) => d.slice(0, 4) === Y };
+            const incRows = pdetRows(f, P, 'inc'), expRows = pdetRows(f, P, 'exp');
+            const mv = {}; ms.forEach(k => { mv[k] = { inc: 0, exp: 0 }; });
+            incRows.forEach(r => { const k = r.d.slice(0, 7); if (mv[k]) mv[k].inc += r.amt; });
+            expRows.forEach(r => { const k = r.d.slice(0, 7); if (mv[k]) mv[k].exp += r.amt; });
+            const past = ms.filter(k => k <= cur);
+            const withData = past.filter(k => mv[k].inc || mv[k].exp);
+            const tInc = sm(ms, k => mv[k].inc), tExp = sm(ms, k => mv[k].exp), profit = tInc - tExp;
+            const mName = (k) => MNF[+k.slice(5, 7) - 1];
+            const pick = (fn, cmp) => pdfPick(withData, k => fn(mv[k]), cmp);
+            const hiInc = pick(v => v.inc, (a, b) => a > b), loInc = pick(v => v.inc, (a, b) => a < b), hiExp = pick(v => v.exp, (a, b) => a > b), hiPro = pick(v => v.inc - v.exp, (a, b) => a > b), loss = pick(v => v.inc - v.exp, (a, b) => a < b);
+            const items = [
+                { icon: 'trophy', label: 'সর্বোচ্চ আয়ের মাস', value: hiInc ? mName(hiInc.x) + ' · ' + bmoney(mv[hiInc.x].inc) : '—' },
+                { icon: 'drop', label: 'সর্বনিম্ন আয়ের মাস', value: loInc ? mName(loInc.x) + ' · ' + bmoney(mv[loInc.x].inc) : '—' },
+                { icon: 'coinsr', label: 'সর্বোচ্চ খরচের মাস', value: hiExp ? mName(hiExp.x) + ' · ' + bmoney(mv[hiExp.x].exp) : '—' },
+                { icon: 'up', label: 'সর্বোচ্চ লাভের মাস', value: hiPro ? mName(hiPro.x) + ' · ' + bmoney(mv[hiPro.x].inc - mv[hiPro.x].exp) : '—' }
+            ];
+            if (loss && loss.v < 0) items.push({ icon: 'drop2', label: 'সর্বনিম্ন লোকসানের মাস', value: mName(loss.x) + ' · ' + bmoney(mv[loss.x].inc - mv[loss.x].exp) });
+            const c = pdfCats(incRows, expRows);
+            return {
+                yearLabel: BDIG(Y) + ' সাল',
+                months: ms.map(k => k > cur ? [MNF[+k.slice(5, 7) - 1], '—', '—', '—'] : [MNF[+k.slice(5, 7) - 1], pdfNum(mv[k].inc), pdfNum(mv[k].exp), (mv[k].inc - mv[k].exp < 0 ? '−' : '') + pdfNum(Math.abs(mv[k].inc - mv[k].exp))]),
+                incTot: tInc, expTot: tExp, incRows: c.incRows, expRows: c.expRows, items,
+                avgInc: tInc / Math.max(1, past.length), avgExp: tExp / Math.max(1, past.length), rate: tInc > 0 ? profit / tInc * 100 : 0
+            };
+        }
         async function rptDownload(f, silent) {
             const kind = RPT_KIND === 'week' ? 'Weekly' : RPT_KIND === 'year' ? 'Yearly' : RPT_KIND === 'month' ? 'Monthly' : 'Total';
-            if (RPT_KIND === 'all') {
+            if (RPT_KIND === 'all' || RPT_KIND === 'week' || RPT_KIND === 'month' || RPT_KIND === 'year') {
                 try {
                     await loadPdfEngine();
                     const eng = await FMPDF.newDoc();
                     const IM2 = Object.assign({}, RPT_IMG, { allbot: FMPDF_ASSETS.footer });
-                    await drawTotalReport(eng, buildTotalD(f), IM2);
+                    if (RPT_KIND === 'all') await drawTotalReport(eng, buildTotalD(f), IM2);
+                    else if (RPT_KIND === 'week') await drawWeekReport(eng, buildWeekD(f), IM2);
+                    else if (RPT_KIND === 'month') await drawMonthReport(eng, buildMonthD(f), IM2);
+                    else await drawYearReport(eng, buildYearD(f), IM2);
                     const bytes = await FMPDF.save(eng);
-                    FMPDF.download(bytes, 'Farm-Manager-Total-' + td() + '.pdf');
+                    FMPDF.download(bytes, 'Farm-Manager-' + kind + '-' + td() + '.pdf');
                     return;
                 } catch (e) { /* ইঞ্জিন না চললে আগের পথে যাবে */ }
             }

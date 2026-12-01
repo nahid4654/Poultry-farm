@@ -1,8 +1,13 @@
-const CACHE = 'poultry-app-v1';
-const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './fish.html', './broiler.html', './cow.html'];
+const CACHE = 'poultry-app-v2';
+const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './fish.html', './broiler.html', './cow.html', './farms.js', './pdf-engine.js'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // একটি ফাইল না পেলেও বাকিগুলো ক্যাশ হবে, যাতে অফলাইন পেজ খালি না থাকে
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => null))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -32,7 +37,15 @@ self.addEventListener('fetch', (e) => {
         return res;
       })
       .catch(() =>
-        caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
+        caches.match(req, { ignoreSearch: true }).then((r) => {
+          if (r) return r;
+          if (req.mode === 'navigate') {
+            // অফলাইনে অ্যাপ খুললে সবসময় মূল পাতা দেখাবে
+            return caches.match('./index.html').then((h) => h || caches.match('./'))
+              .then((p) => p || new Response('<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:30px">ইন্টারনেট নেই। অ্যাপটি একবার অনলাইনে খুলে আবার চেষ্টা করুন।</body>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+          }
+          return Response.error();
+        })
       )
   );
 });
