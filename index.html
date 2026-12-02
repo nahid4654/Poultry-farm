@@ -1137,11 +1137,12 @@
             if (!name) { reopen(); return; }
             try {
                 const r = doc(colx('farms'));
+                // অফলাইনে setDoc প্রমিস কখনো resolve হয় না, তাই await না করে সাথে সাথে খোলা হবে;
+                // লেখাটি ফোনে জমা থাকে এবং নেট এলে নিজে থেকে সেভ হয়
+                setDoc(r, { name, ts: Date.now(), type: c.k }).catch(err => showToast('খামার সেভ হয়নি: ' + err.message, 'error'));
                 if (c.k === 'layer') {
-                    await setDoc(r, { name, ts: Date.now(), type: 'layer' });
                     CUR = r.id; attachFarm(); render(false);
                 } else {
-                    await setDoc(r, { name, ts: Date.now(), type: c.k });
                     openFarmFile(c.file, name, r.id);
                 }
             } catch (err) { showToast('সমস্যা হয়েছে: ' + err.message, 'error'); }
@@ -1570,7 +1571,13 @@
 
         // --- নোটিফিকেশন ---
         async function registerSW() {
-            try { if ('serviceWorker' in navigator) return await navigator.serviceWorker.register('./sw.js'); } catch (e) {}
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.register('./sw.js');
+                    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+                    return reg;
+                }
+            } catch (e) {}
             return null;
         }
         async function notifyTask(t, left) {

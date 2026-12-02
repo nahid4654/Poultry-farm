@@ -354,7 +354,12 @@ function load() {
   try { return Object.assign(empty(), JSON.parse(localStorage.getItem(KEY)) || {}); }
   catch (e) { return empty(); }
 }
-function save() { if (!READY) return; window.parent.postMessage({ type: 'farmsave', ft: FARM_FT, key: FARM_KEY, data: JSON.parse(JSON.stringify(db)) }, '*'); }
+function save() {
+  if (!READY) return;
+  const data = JSON.parse(JSON.stringify(db));
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} // এই ফোনে ব্যাকআপ কপি
+  if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'farmsave', ft: FARM_FT, key: FARM_KEY, data }, '*');
+}
 // ---------- অ্যাপের সাথে ডেটা সিঙ্ক (Firebase, Gmail অ্যাকাউন্টে) ----------
 const FARM_FT = 'fish';
 const FARM_KEY = new URLSearchParams(location.search).get('fid') || FARM_FT;
