@@ -708,6 +708,17 @@
 
         setPersistence(auth, browserLocalPersistence).catch(() => {});
 
+        /* অফলাইনে লগইন যাচাই আটকে থাকলেও আগের সেশন দিয়ে ড্যাশবোর্ড খুলবে (ডেটা ফোনের ভেতরে থাকে) */
+        setTimeout(() => {
+            if (!document.documentElement.classList.contains('booting')) return;
+            const cs = loadSession();
+            if (!cs || !cs.role) return;
+            BASE = cs.BASE || [];
+            if (cs.partnerOf) PARTNER_OF = cs.partnerOf;
+            ALLOWED = (cs.role === 'staff' || cs.partnerOf) ? (cs.farms || []) : null;
+            try { setupDashboardReal(cs.role, cs.name, cs.id); } catch (e) { /* ignore */ }
+        }, 4000);
+
         function showLoginScreen() {
             document.documentElement.classList.remove('booting');
             document.getElementById('app-screen').classList.add('hidden');
@@ -1171,7 +1182,7 @@
         }
 
         function setupDashboardReal(role, name, identifier) {
-            ME.role = role; ME.name = name; ME.id = identifier; ME.uid = auth.currentUser.uid;
+            ME.role = role; ME.name = name; ME.id = identifier; ME.uid = auth.currentUser ? auth.currentUser.uid : ((loadSession() || {}).uid || '');
             document.documentElement.classList.remove('booting');
             const _fresh = (() => { try { const f = localStorage.getItem('freshLogin') === '1'; localStorage.removeItem('freshLogin'); return f; } catch (e) { return false; } })();
             startSessionGuard(_fresh);
