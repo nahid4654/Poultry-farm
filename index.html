@@ -2609,8 +2609,9 @@
                 return '<section class="proh"><div class="avatar big">' + avatarInner(nm) + '</div><div class="pname">' + esc(nm) + '</div><div class="mu">' + (isOwner() ? 'মালিক' : 'স্টাফ / কর্মী') + '</div>'
                     + '<div class="pbtns"><label class="fbtn">ছবি / লোগো বদলান<input type="file" id="pf" accept="image/*" style="display:none"></label>' + (p.photo ? '<button class="s d" data-a="delphoto">ছবি মুছুন</button>' : '') + '</div></section>'
                     + '<section><h2>আমার তথ্য</h2><label>নাম<input id="pn" value="' + esc(nm) + '"></label><label>খামার / ব্যবসার নাম<input id="pb" value="' + esc(p.biz || '') + '"></label><label>মোবাইল নম্বর<input id="pp" inputmode="tel" value="' + esc(p.phone || (isOwner() ? '' : ME.id)) + '"></label><label>ঠিকানা<textarea id="pa" rows="3">' + esc(p.address || '') + '</textarea></label><label>লগইন আইডি<input value="' + esc(ME.id) + '" readonly></label><button class="p" data-a="saveprof">তথ্য সেভ করুন</button></section>' + '<section><button class="p" data-t="settings">⚙ সেটিংস</button></section>'
-                    + (isOwner() ? '<section><h2>ব্যবস্থাপনা</h2><button class="p" data-t="team">মালিক ও স্টাফ যোগ / সরান</button></section>' : '')
-                    + '<section><button class="p" data-t="feedback">অ্যাপ সম্পর্কে মতামত বা সমস্যা</button></section>';
+                    + (isOwner() ? '<section><h2>ব্যবস্থাপনা</h2><button class="p" data-t="team">মালিক ও স্টাফ যোগ / সরান</button>' + '</section>' : '')
+                    + '<section><button class="p" data-t="feedback">অ্যাপ সম্পর্কে মতামত বা সমস্যা</button></section>'
+                    + (ME.id === primaryOwnerEmail ? '<section><button class="p" data-t="admin">অ্যাডমিন প্যানেল</button></section>' : '');
             },
             feedback(f) {
                 const all = FB_ALL;
