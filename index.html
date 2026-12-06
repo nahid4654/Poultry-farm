@@ -496,7 +496,9 @@
         </main>
     </div>
 
-    <script type="module">
+    <div id="ad-banner" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#f1f5f9;border-top:1px solid #cbd5e1;align-items:center;justify-content:center;min-height:50px;font-size:13px;color:#64748b;padding-bottom:env(safe-area-inset-bottom,0px)">বিজ্ঞাপন</div>
+<script src="ads.js"></script>
+<script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { initializeFirestore, waitForPendingWrites, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -1182,6 +1184,49 @@
             document.body.appendChild(wrap);
         }
 
+
+        /* ===== অ্যাপ খুললে অ্যাডমিনের ঘোষণা দেখানো (পুশ নয়, শুধু অ্যাপ খুললে) ===== */
+        let noticesChecked = false;
+        async function checkInAppNotices(prof) {
+            if (!ME.id) return;
+            const premium = !!prof && prof.plan === 'premium' && (!prof.premiumExpiry || (prof.premiumExpiry.toMillis ? prof.premiumExpiry.toMillis() : Number(prof.premiumExpiry)) > Date.now());
+            const seenKey = 'seenNotif:' + (auth.currentUser ? auth.currentUser.uid : '');
+            let seen = [];
+            try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch (e) {}
+            try {
+                const snap = await withTO(getDocs(collection(db, 'notifications')), 6000);
+                const today = new Date().toISOString().slice(0, 10);
+                const items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => {
+                    if (seen.includes(n.id)) return false;
+                    if (n.schedule && n.schedule > today) return false;
+                    if (n.target === 'all') return true;
+                    if (n.target === 'premium') return premium;
+                    if (n.target === 'free') return !premium;
+                    if (n.target === 'user') return String(n.userEmail || '').toLowerCase() === String(ME.id).toLowerCase();
+                    return false;
+                }).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+                showNoticeQueue(items, seenKey, seen);
+            } catch (e) { /* অফলাইন বা অনুমতি না থাকলে নীরবে বাদ */ }
+        }
+        function showNoticeQueue(items, seenKey, seen) {
+            if (!items.length || document.getElementById('noticeOv')) return;
+            const n = items[0];
+            const ov = document.createElement('div');
+            ov.id = 'noticeOv';
+            ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+            ov.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;max-width:360px;width:100%;color:#14231a">'
+                + '<h3 style="margin:0 0 8px;color:#166534">' + esc(n.title || 'ঘোষণা') + '</h3>'
+                + '<p style="margin:0 0 14px;white-space:pre-wrap">' + esc(n.message || '') + '</p>'
+                + '<button id="noticeOk" style="width:100%;background:#16a34a;color:#fff;border:0;border-radius:10px;padding:10px;font-weight:600">ঠিক আছে</button></div>';
+            document.body.appendChild(ov);
+            ov.querySelector('#noticeOk').onclick = () => {
+                seen.push(n.id);
+                try { localStorage.setItem(seenKey, JSON.stringify(seen)); } catch (e) {}
+                ov.remove();
+                showNoticeQueue(items.slice(1), seenKey, seen);
+            };
+        }
+
         function setupDashboardReal(role, name, identifier) {
             ME.role = role; ME.name = name; ME.id = identifier; ME.uid = auth.currentUser ? auth.currentUser.uid : ((loadSession() || {}).uid || '');
             document.documentElement.classList.remove('booting');
@@ -1193,6 +1238,8 @@
             try { history.pushState({ app: 1 }, ''); } catch (e) {}
             ME.base = name; PROF = null; updateHeader();
             unsubs.push(onSnapshot(doc(db, 'profiles', ME.uid), (snap) => {
+                renderBannerSlot(snap.exists() ? snap.data() : null, ME.id);
+                if (!noticesChecked) { noticesChecked = true; checkInAppNotices(snap.exists() ? snap.data() : null); }
                 PROF = snap.exists() ? snap.data() : null;
                 updateHeader();
                 if (tab === 'profile') render(true);
@@ -1616,6 +1663,7 @@
 
         /* ================= ট্যাব ও পেজ ================= */
 
+        const ADMIN_TAB = ['admin', 'অ্যাডমিন'];
         const OWNER_TABS = [['dash', 'ড্যাশবোর্ড'], ['chick', 'বাচ্চার খরচ'], ['feed', 'খাবার'], ['med', 'ওষুধ'], ['egg', 'ডিম ও মৃত্যু'], ['sale', 'ডিম বিক্রি'], ['note', 'খরচের খাতা'], ['buy', 'ক্রেতা'], ['rep', 'রিপোর্ট'], ['team', 'মালিক ও স্টাফ']];
         const STAFF_TABS = [['dash', 'ড্যাশবোর্ড'], ['feed', 'খাবার'], ['egg', 'ডিম ও মৃত্যু']];
 
@@ -2298,6 +2346,7 @@
             if (w) w.style.setProperty('--vrfs', window.VR_FS + 'px');
         });
         const V = {
+            admin() { return adminHTML(); },
             dash(f) {
                 const own = isOwner(), now = td(), lr = layRate(f);
                 const pend = TASKS.filter(t => t.toKey === ME.id && occursOn(t, now) && t.lastDone !== now).sort((a, b) => a.time.localeCompare(b.time));
@@ -2621,8 +2670,8 @@
                 const ae = document.activeElement;
                 if (ae && ae.id && $('v').contains(ae)) { fid = ae.id; try { ss = ae.selectionStart; se = ae.selectionEnd; } catch (e) {} }
             }
-            const tabs = isOwner() ? OWNER_TABS : STAFF_TABS;
-            const PAGES = isOwner() ? ['dash', 'exp', 'note', 'sale', 'hsale', 'feed', 'vac', 'vacrule', 'med', 'notes', 'calc', 'total', 'egg', 'batch', 'chick', 'buy', 'rep', 'team', 'ai', 'prog', 'pdet', 'rptview', 'profile', 'settings', 'tasks', 'feedback'] : ['dash', 'vacrule', 'feed', 'egg', 'batch', 'calc', 'ai', 'prog', 'profile', 'settings', 'tasks', 'feedback'];
+            const tabs = isOwner() ? (ME.id === primaryOwnerEmail ? OWNER_TABS.concat([ADMIN_TAB]) : OWNER_TABS) : STAFF_TABS;
+            const PAGES = isOwner() ? ['dash', 'exp', 'note', 'sale', 'hsale', 'feed', 'vac', 'vacrule', 'med', 'notes', 'calc', 'total', 'egg', 'batch', 'chick', 'buy', 'rep', 'team', 'ai', 'prog', 'pdet', 'rptview', 'profile', 'settings', 'tasks', 'feedback', 'admin'] : ['dash', 'vacrule', 'feed', 'egg', 'batch', 'calc', 'ai', 'prog', 'profile', 'settings', 'tasks', 'feedback'];
             if (!PAGES.includes(tab)) tab = 'dash';
             const navOn = tab;
 
@@ -2943,6 +2992,19 @@
 
         /* ================= টিম (মালিক ও স্টাফ) ================= */
 
+        function adminHTML() {
+            if (ME.id !== primaryOwnerEmail) return '<div class="card">শুধু মেইন মালিক এই পাতা দেখতে পারবেন</div>';
+            const owners = (TEAM && TEAM.ownerList) || [];
+            const fb = FB_ROWS || [];
+            const countFor = (e) => fb.filter(r => r.authorEmail === e).length;
+            const rows = owners.map(o => '<div class="row"><div style="word-break:break-all"><b>' + esc(o.name || 'নাম নেই') + '</b><br><small>' + esc(o.email) + '</small></div><span>মতামত: ' + countFor(o.email) + '</span></div>').join('')
+                || '<div class="card">এখনো কোনো খামারি নেই</div>';
+            return '<div class="card"><h2>অ্যাডমিন প্যানেল</h2><p>মোট খামারি: ' + owners.length + ' | মোট মতামত: ' + fb.length + '</p>'
+                + '<a href="admin.html" style="display:inline-block;background:#16a34a;color:#fff;padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:600;margin:6px 0">সুপার অ্যাডমিন প্যানেল খুলুন →</a><br>'
+                + '<button data-t="feedback">সব মতামত দেখুন</button> <button data-t="team">মালিক ও স্টাফ</button></div>'
+                + '<div class="card"><h2>খামারিদের তালিকা</h2>' + rows + '</div>';
+        }
+
         async function loadTeam() {
             if (!isOwner()) return;
             try {
@@ -2953,7 +3015,7 @@
                 if (BASE.length && ME.id && !TEAM.ownerList.some(x => x.email === ME.id)) { TEAM.ownerList.unshift({ email: ME.id, name: ME.name }); TEAM.owners.unshift(ME.id); }
                 const s = BASE.length ? await getDocs(query(collection(db, 'tstaff'), where('ownerUid', '==', farmUid()))) : await getDocs(collection(db, 'staff'));
                 TEAM.staff = s.docs.map(d => d.data()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-                if (tab === 'team') render(true);
+                if (tab === 'team' || tab === 'admin') render(true);
             } catch (error) {
                 if (tab === 'team') showToast("তালিকা লোড সমস্যা: " + error.message, "error");
             }
@@ -2992,7 +3054,7 @@
             const el = e.target.closest('[data-t],[data-a]');
             if (!el || !ME.role) return;
             const t = el.getAttribute('data-t');
-            if (t) { tab = t; if (t === 'team') loadTeam(); if (t === 'feedback') loadFb(); render(false); return; }
+            if (t) { tab = t; if (t === 'team' || t === 'admin') loadTeam(); if (t === 'feedback') loadFb(); render(false); return; }
 
             const a = el.getAttribute('data-a'), i = el.getAttribute('data-i');
             const f = F;
