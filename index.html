@@ -3437,6 +3437,7 @@
     </script>
 
 <style>
+#ad-banner{display:none !important}
 #bottombar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid #e2e8f0;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));justify-content:space-around;align-items:center;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
 body.layer-bar #bottombar{display:flex}
 body.layer-bar{padding-bottom:86px}
@@ -3504,7 +3505,7 @@ body.layer-bar .bigcards .bcard[data-t="ai"],body.layer-bar .bigcards .bcard[dat
     if (k === 'notif') { openNotices(); return; }
   });
   function syncBar() {
-    const on = !!(window.ACTIVE_FARM && window.ACTIVE_FARM.type === 'layer' && document.querySelector('.tiles') && !document.getElementById('farm-view'));
+    const t = window.ACTIVE_FARM && window.ACTIVE_FARM.type; const on = !!(document.querySelector('.tiles') && (!t || t === 'layer') && !document.getElementById('farm-view'));
     document.body.classList.toggle('layer-bar', on);
   }
   setInterval(syncBar, 400);
