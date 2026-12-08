@@ -486,7 +486,7 @@
                     <span id="avatar" class="avatar"></span>
                     <span class="who"><b id="user-name"></b><small id="user-role-badge"></small></span>
                 </button>
-                <button class="logout" onclick="logout()" aria-label="লগআউট"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5H6.2A2.7 2.7 0 0 0 3.5 6.2v11.6a2.7 2.7 0 0 0 2.7 2.7h3.3M15 8l4 4-4 4M19 12H9.5"/></svg><span>লগআউট</span></button>
+                
             </div>
             <header><select id="farm" aria-label="খামার বদলান"></select><button id="rn">নাম বদলান</button><button id="nf">+ নতুন খামার</button>
              <div id="farmbar" style="display:none;"></div></header>
@@ -765,6 +765,7 @@
                 showLoginScreen();
                 return;
             }
+            try { if (user && !sessionStorage.getItem('loginLogged:' + user.uid)) { sessionStorage.setItem('loginLogged:' + user.uid, '1'); addDoc(collection(db, 'logins'), { uid: user.uid, email: user.email || '', at: serverTimestamp() }).catch(() => {}); } } catch (e) {}
             const cs = loadSession();
             /* আগে লগইন করা থাকলে সেভ করা তথ্যে সাথে সাথে ড্যাশবোর্ড খুলবে; যাচাই পেছনে চলবে */
             if (cs && cs.uid === user.uid && cs.role) {
@@ -1035,7 +1036,7 @@
             p.style.cssText = 'position:fixed;inset:0;z-index:1200;background:var(--bg);overflow-y:auto;';
             p.innerHTML = '<div style="max-width:760px;margin:0 auto;padding:12px 14px 60px;box-sizing:border-box;">'
                 + '<button id="fpp-back" style="background:#2d6a3e;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:700;margin-bottom:12px;cursor:pointer;">← ফিরে যান</button>'
-                + '<div>' + body + '</div></div>';
+                + '<div>' + body + '</div>' + '<div style="margin-top:18px;"><button onclick="logout()" style="width:100%;padding:14px;border:0;border-radius:14px;background:#b91c1c;color:#fff;font-weight:700;font-size:16px;cursor:pointer;">লগআউট</button></div></div>';
             appEl.appendChild(p);
             p.querySelector('#fpp-back').addEventListener('click', () => p.remove());
             // মেনুর বাটনে (সেটিংস, টিম, মতামত) গেলে প্যানেল বন্ধ হবে, পেজ খুলবে
@@ -1195,8 +1196,7 @@
             try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch (e) {}
             try {
                 const snap = await withTO(getDocs(collection(db, 'notifications')), 6000);
-                const today = new Date().toISOString().slice(0, 10);
-                const items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => {
+                const today = new Date().toISOString().slice(0, 10); window.__NOTICES = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => { if (n.schedule && n.schedule > today) return false; if (n.target === 'all') return true; if (n.target === 'premium') return premium; if (n.target === 'free') return !premium; if (n.target === 'user') return String(n.userEmail || '').toLowerCase() === String(ME.id).toLowerCase(); return false; }).sort((a, b) => (b.ts || 0) - (a.ts || 0)); window.__SEEN_KEY = seenKey; updateNoticeDot(seen); const items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => {
                     if (seen.includes(n.id)) return false;
                     if (n.schedule && n.schedule > today) return false;
                     if (n.target === 'all') return true;
@@ -3435,5 +3435,82 @@
         };
         $('nf').onclick = () => showFarmChooser(null, true);
     </script>
+
+<style>
+#bottombar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid #e2e8f0;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));justify-content:space-around;align-items:center;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
+body.layer-bar #bottombar{display:flex}
+body.layer-bar{padding-bottom:86px}
+body.layer-bar .bigcards .bcard[data-t="ai"],body.layer-bar .bigcards .bcard[data-t="prog"]{display:none !important}
+#bottombar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#475569;position:relative;padding:4px 0;cursor:pointer}
+#bottombar button .bi{font-size:20px;line-height:1}
+#bottombar button.plus{flex:0 0 auto;width:58px;height:58px;border-radius:50%;background:#16a34a;color:#fff;font-size:30px;margin-top:-22px;box-shadow:0 8px 18px rgba(22,163,74,.35);justify-content:center}
+#bottombar .ndot{position:absolute;top:0;right:22%;width:9px;height:9px;border-radius:50%;background:#dc2626;display:none}
+#bottombar .ndot.on{display:block}
+#noticepanel{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center}
+#noticepanel .np{background:#fff;width:100%;max-width:520px;max-height:78vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+#noticepanel .np h3{margin:0 0 10px;color:#14532d}
+#noticepanel .ni{border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px}
+#noticepanel .ni b{display:block;color:#0f172a}
+#noticepanel .ni p{margin:4px 0 0;color:#334155;white-space:pre-wrap}
+#noticepanel .ni.unread{background:#f0fdf4;border-color:#86efac}
+#noticepanel button.done{width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:700}
+</style>
+<div id="bottombar">
+  <button data-bb="home"><span class="bi">🏠</span><span>হোম</span></button>
+  <button data-bb="ai"><span class="bi">🤖</span><span>এআই</span></button>
+  <button class="plus" data-bb="new" aria-label="নতুন খামার">+</button>
+  <button data-bb="prog"><span class="bi">📊</span><span>এক নজরে সব</span></button>
+  <button data-bb="notif"><span class="bi">🔔</span><span>নোটিফিকেশন</span><i class="ndot" id="ndot"></i></button>
+  <button data-bb="profile"><span class="bi">👤</span><span>প্রোফাইল</span></button>
+</div>
+<script>
+(function () {
+  function readSeen() { try { return JSON.parse(localStorage.getItem(window.__SEEN_KEY || '') || '[]'); } catch (e) { return []; } }
+  window.updateNoticeDot = function (seen) {
+    const list = window.__NOTICES || [];
+    const s = seen || readSeen();
+    const dot = document.getElementById('ndot');
+    if (dot) dot.classList.toggle('on', list.some(n => !s.includes(n.id)));
+  };
+  function clickSel(sel) { const el = document.querySelector(sel); if (el) { el.click(); return true; } return false; }
+  function openNotices() {
+    const seen = readSeen();
+    const list = window.__NOTICES || [];
+    const esc2 = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const items = list.length ? list.map(n => '<div class="ni ' + (seen.includes(n.id) ? '' : 'unread') + '"><b>' + esc2(n.title || 'ঘোষণা') + '</b><p>' + esc2(n.message || '') + '</p></div>').join('') : '<p style="color:#64748b">এখন কোনো নোটিফিকেশন নেই</p>';
+    const wrap = document.createElement('div');
+    wrap.id = 'noticepanel';
+    wrap.innerHTML = '<div class="np"><h3>নোটিফিকেশন</h3>' + items + (list.length ? '<button class="done" id="np-done">সব দেখা হয়েছে</button>' : '') + '<button class="done" id="np-close" style="background:#64748b;margin-top:6px">বন্ধ করুন</button></div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', e => {
+      if (e.target === wrap || e.target.id === 'np-close') { wrap.remove(); return; }
+      if (e.target.id === 'np-done') {
+        const all = Array.from(new Set(readSeen().concat(list.map(n => n.id))));
+        try { localStorage.setItem(window.__SEEN_KEY || '', JSON.stringify(all)); } catch (err) {}
+        window.updateNoticeDot(all);
+        wrap.remove();
+      }
+    });
+  }
+  document.getElementById('bottombar').addEventListener('click', e => {
+    const b = e.target.closest('[data-bb]');
+    if (!b) return;
+    const k = b.dataset.bb;
+    if (k === 'home') { const pf = document.getElementById('farm-profile-panel'); if (pf) pf.remove(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (k === 'ai') { if (!clickSel('[data-t="ai"]')) window.scrollTo({ top: 0 }); return; }
+    if (k === 'prog') { if (!clickSel('[data-t="prog"]')) window.scrollTo({ top: 0 }); return; }
+    if (k === 'new') { clickSel('#nf'); return; }
+    if (k === 'profile') { clickSel('.prof'); return; }
+    if (k === 'notif') { openNotices(); return; }
+  });
+  function syncBar() {
+    const on = !!(window.ACTIVE_FARM && window.ACTIVE_FARM.type === 'layer' && document.querySelector('.tiles') && !document.getElementById('farm-view'));
+    document.body.classList.toggle('layer-bar', on);
+  }
+  setInterval(syncBar, 400);
+  document.addEventListener('click', () => setTimeout(syncBar, 60));
+  syncBar();
+})();
+</script>
 </body>
 </html>

@@ -154,11 +154,9 @@ let page = "dash", search = "";
 // ---------- menu ----------
 const MENU = [
   ["dash","📊","Dashboard"],["users","👥","User Management"],["premium","👑","Premium Management"],
-  ["farmmgmt","🏡","Farm Management"],["livestock","🐓","Livestock Management"],["income","💰","Income & Expense"],
-  ["stock","📦","Stock & Inventory"],["employee","🧑‍🌾","Employee Management"],["subs","🗂️","Subscription Management"],
-  ["payments","💳","Payment Management"],["admob","📢","AdMob Management"],["notify","🔔","Notification Management"],
+  ["payments","💳","Payment Management"],["notify","🔔","Notification Management"],
   ["reports","📈","Reports & Analytics"],["settings","⚙️","App Settings"],["security","🛡️","Security & Backup"],
-  ["roles","🔑","Admin & Staff Roles"],["support","💬","Support & Feedback"],["api","🔌","API & Version Settings"]
+  ["logins","🔐","Login History"],["roles","🔑","Admin & Staff Roles"],["support","💬","Support & Feedback"],["api","🔌","API & Version Settings"]
 ];
 function renderMenu() {
   $("menu").innerHTML = MENU.map(([k,i,t]) =>
@@ -176,6 +174,7 @@ $("burger").onclick = openSide; $("scrim").onclick = closeSide;
 // ---------- live data ----------
 function startLive() {
   stopLive();
+  S.unsubs.push(onSnapshot(collection(db,"logins"), snap => { S.logins = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (page === "logins") render(); }, () => {}));
   S.unsubs.push(onSnapshot(collection(db, "profiles"), (snap) => {
     S.profiles = snap.docs.map(d => ({ uid: d.id, ...d.data() })); render();
   }, (err) => toast("ইউজার ডেটা পড়া যায়নি: " + err.code)));
@@ -219,6 +218,7 @@ function render() {
   else if (page === "premium") html = pagePremium();
   else if (page === "farmmgmt") html = pageFarms();
   else if (page === "support") html = pageSupport();
+  else if (page === "logins") html = pageLogins();
   else html = modulePage(page);
   $("page").innerHTML = html;
   Object.entries(keep).forEach(([id, v]) => {
@@ -449,19 +449,50 @@ function pageUsers() {
     <div class="card"><div class="muted">মোট ${list.length} জন ইউজার</div>${rows || '<div class="empty">কোনো ইউজার পাওয়া যায়নি</div>'}</div>`;
 }
 
+function grantFormHtml() {
+  const opts = [["7","৭ দিন"],["15","১৫ দিন"],["30","৩০ দিন"],["90","৩ মাস"],["180","৬ মাস"],["365","১ বছর"],["lifetime","Lifetime"],["custom","নিজে দিন (দিন)"]].map(([v,t]) => `<option value="${v}">${t}</option>`).join("");
+  return `<div class="card"><b>ইমেইল বা ID দিয়ে প্রিমিয়াম দিন</b>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <input id="pid-in" class="in" placeholder="ইমেইল বা ID" style="flex:1;min-width:180px">
+      <select id="pid-dur" class="in" style="width:auto">${opts}</select>
+      <input id="pid-days" class="in" type="number" min="1" placeholder="কত দিন" style="width:100px">
+      <button class="btn" id="pid-go">প্রিমিয়াম দিন</button>
+    </div>
+    <div id="pid-msg" class="muted" style="margin-top:8px"></div></div>`;
+}
+async function grantById() {
+  const raw = (document.getElementById("pid-in").value || "").trim();
+  const msg = document.getElementById("pid-msg");
+  if (!raw) { msg.textContent = "ইমেইল বা ID লিখুন"; return; }
+  const found = (S.profiles || []).find(p => (p.uid || p.id) === raw || (p.email || "").toLowerCase() === raw.toLowerCase());
+  if (!found) { msg.textContent = "এই ইমেইল বা ID খুঁজে পাওয়া যায়নি"; return; }
+  const val = document.getElementById("pid-dur").value;
+  let days = Number(val);
+  if (val === "custom") {
+    days = Number(document.getElementById("pid-days").value || 0);
+    if (!(days > 0)) { msg.textContent = "দিনের সংখ্যা লিখুন"; return; }
+  }
+  const expiry = val === "lifetime" ? null : new Date(Date.now() + days * 86400000);
+  const uid = found.uid || found.id;
+  try {
+    await updateDoc(doc(db, "profiles", uid), { plan: "premium", premiumExpiry: expiry, lifetime: val === "lifetime" });
+    await addDoc(collection(db, "adminLog"), { action: "premium_set", target: uid, by: ADMIN_EMAIL, ts: Date.now() });
+    msg.textContent = "প্রিমিয়াম দেওয়া হয়েছে: " + (found.email || uid);
+  } catch (err) { msg.textContent = "ব্যর্থ: " + err.message; }
+}
 function pagePremium() {
   const q = search.trim().toLowerCase();
   let list = S.profiles;
   if (q) list = list.filter(p => (p.email||"").toLowerCase().includes(q));
-  const opts = [["7","৭ দিন"],["15","১৫ দিন"],["30","৩০ দিন"],["90","৩ মাস"],["180","৬ মাস"],["365","১ বছর"],["lifetime","Lifetime"]]
+  const opts = [["7","৭ দিন"],["15","১৫ দিন"],["30","৩০ দিন"],["90","৩ মাস"],["180","৬ মাস"],["365","১ বছর"],["lifetime","Lifetime"],["custom","নিজে দিন (দিন)"]]
     .map(([v,t]) => `<option value="${v}">${t}</option>`).join("");
-  const rows = list.map(p => {
+  const rows = grantFormHtml() + list.map(p => {
     const prem = isPremium(p);
     const exp = p.premiumExpiry ? fmtDate(p.premiumExpiry) : (p.plan==="premium" ? "Lifetime" : "—");
     return `<div class="row"><div class="main-t"><b>${esc(p.name||"নাম নেই")}</b><div class="muted">${esc(p.email||"")}</div>
       <div class="hist">বর্তমান: ${prem?'Premium':'Free'} · মেয়াদ: ${exp}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <select class="in" style="width:auto" data-dur="${esc(p.uid)}">${opts}</select>
+        <select class="in" style="width:auto" data-dur="${esc(p.uid)}">${opts}</select> <input class="in" type="number" min="1" placeholder="কত দিন" style="width:100px" data-cdays="${esc(p.uid)}">
         <button class="btn sm" data-prem="${esc(p.uid)}" data-v="make">Make / Extend</button>
         <button class="btn sm sec" data-prem="${esc(p.uid)}" data-v="free">Switch to Free</button>
       </div></div>`;
@@ -472,6 +503,39 @@ function pagePremium() {
     <p class="muted" style="margin-top:10px">মেয়াদ শেষ হলে স্বয়ংক্রিয়ভাবে Free Plan হবে (অ্যাপ পড়ার সময় হিসাব হয়)।</p>`;
 }
 
+function lmKeyOf(ms) { const d = new Date(ms); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function pageLogins() {
+  const tsOf = l => (l.at && l.at.toMillis) ? l.at.toMillis() : Number(l.at || 0);
+  const cur = S.lmKey || lmKeyOf(Date.now());
+  const all = S.logins || [];
+  const [yy, mm] = cur.split("-").map(Number);
+  const label = new Date(yy, mm - 1, 1).toLocaleString("bn-BD", { month: "long", year: "numeric" });
+  const monthNav = `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn sec sm" data-lm="-1">‹ আগের মাস</button><b>${label}</b><button class="btn sec sm" data-lm="1">পরের মাস ›</button></div>`;
+  const byUser = {};
+  all.forEach(l => {
+    const k = l.uid || l.email || "—";
+    if (!byUser[k]) byUser[k] = { uid: l.uid || "", email: l.email || "", logins: [] };
+    byUser[k].logins.push(l);
+  });
+  Object.values(byUser).forEach(u => u.logins.sort((x, y) => tsOf(y) - tsOf(x)));
+  if (S.lgUser && byUser[S.lgUser]) {
+    const u = byUser[S.lgUser];
+    const hist = u.logins.map(l => `<div class="row"><div class="main-t"><b>${new Date(tsOf(l)).toLocaleString("bn-BD")}</b></div></div>`).join("");
+    return `<h1>🔐 Login History</h1>
+      <div class="card" style="display:flex;align-items:center;gap:8px"><button class="btn sec sm" data-lgback="1">‹ তালিকায় ফিরুন</button></div>
+      <div class="card"><b>${esc(u.email || "—")}</b><div class="hist">ID: ${esc(u.uid)}</div><div class="hist">মোট লগইন: ${u.logins.length}</div></div>
+      <div class="card">${hist || '<div class="empty">কোনো লগইন নেই</div>'}</div>`;
+  }
+  const inMonth = Object.values(byUser)
+    .filter(u => u.logins.some(l => lmKeyOf(tsOf(l)) === cur))
+    .map(u => ({ ...u, last: tsOf(u.logins[0]), monthCount: u.logins.filter(l => lmKeyOf(tsOf(l)) === cur).length }))
+    .sort((x, y) => y.last - x.last);
+  const rows = inMonth.map(u => `<div class="row" data-lg="${esc(u.uid || u.email)}" style="cursor:pointer"><div class="main-t"><b>${esc(u.email || "—")}</b><div class="hist">ID: ${esc(u.uid)}</div></div><div class="muted">${new Date(u.last).toLocaleString("bn-BD")}</div></div>`).join("");
+  return `<h1>🔐 Login History</h1>
+    ${monthNav}
+    <div class="card"><b>এই মাসে লগইন করেছেন: ${inMonth.length} জন</b> · মোট লগইন: ${all.length}</div>
+    <div class="card">${rows || '<div class="empty">এই মাসে কোনো লগইন নেই</div>'}</div>`;
+}
 function pageFarms() {
   const q = search.trim().toLowerCase();
   let list = S.farms;
@@ -545,6 +609,11 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const go_ = e.target.closest("[data-go]"); if (go_) return go(go_.dataset.go);
+  const lgu = e.target.closest("[data-lg]"); if (lgu) { S.lgUser = lgu.dataset.lg; render(); return; }
+  const lgb = e.target.closest("[data-lgback]"); if (lgb) { S.lgUser = null; render(); return; }
+  if (e.target.closest("#pid-go")) { grantById(); return; }
+  const lmb = e.target.closest("[data-lm]");
+  if (lmb) { const cur = S.lmKey || lmKeyOf(Date.now()); let [yy, mm] = cur.split("-").map(Number); mm += Number(lmb.dataset.lm); if (mm > 12) { mm = 1; yy++; } if (mm < 1) { mm = 12; yy--; } S.lmKey = yy + "-" + String(mm).padStart(2, "0"); render(); return; }
   const sus = e.target.closest("[data-sus]");
   if (sus) {
     try { await updateDoc(doc(db,"profiles",sus.dataset.sus), { suspended: sus.dataset.v === "1" }); toast("স্ট্যাটাস আপডেট হয়েছে"); }
@@ -558,8 +627,7 @@ document.addEventListener("click", async (e) => {
       if (pr.dataset.v === "free") {
         await updateDoc(doc(db,"profiles",uid), { plan: "free", premiumExpiry: null });
       } else {
-        const val = document.querySelector(`[data-dur="${uid}"]`).value;
-        const expiry = val === "lifetime" ? null : new Date(Date.now() + Number(val) * 86400000);
+        const val = document.querySelector(`[data-dur="${uid}"]`).value; let days = Number(val); if (val === "custom") { days = Number((document.querySelector(`[data-cdays="${uid}"]`) || {}).value || 0); if (!(days > 0)) throw new Error("দিনের সংখ্যা লিখুন"); } const expiry = val === "lifetime" ? null : new Date(Date.now() + days * 86400000);
         await updateDoc(doc(db,"profiles",uid), { plan: "premium", premiumExpiry: expiry, lifetime: val === "lifetime" });
       }
       await addDoc(collection(db,"adminLog"), { action: pr.dataset.v === "free" ? "premium_removed" : "premium_set", target: uid, by: ADMIN_EMAIL, ts: Date.now() });
