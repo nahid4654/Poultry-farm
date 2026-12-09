@@ -3699,7 +3699,9 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
   function calRender() {
     const box = document.getElementById('cal-body');
     if (!box) return;
-    const { y, m, sel } = window.__CAL;
+    const sel = window.__CAL.sel;
+    const y = window.__CAL.y;
+    const m = window.__CAL.m;
     const raw = window.calData ? window.calData() : null;
     const now = new Date();
     const first = new Date(y, m, 1).getDay();
@@ -3710,58 +3712,74 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     for (let d = 1; d <= days; d++) {
       const key = dKey(y, m, d);
       const isToday = now.getFullYear() === y && now.getMonth() === m && now.getDate() === d;
-      cells += `<div class="cal-d ${sel === key ? 'sel' : ''} ${isToday ? 'today' : ''}" data-day="${key}"><span>${bnD(d)}</span>${notesOn.has(key) ? '<i class="cal-dot"></i>' : ''}</div>`;
+      const cls = 'cal-d' + (sel === key ? ' sel' : '') + (isToday ? ' today' : '');
+      cells += '<div class="' + cls + '" data-day="' + key + '"><span>' + bnD(d) + '</span>' + (notesOn.has(key) ? '<i class="cal-dot"></i>' : '') + '</div>';
     }
-    const [yy, mm, dd] = sel.split('-').map(Number);
+    const parts = sel.split('-').map(Number);
+    const yy = parts[0], mm = parts[1], dd = parts[2];
     const selDate = new Date(yy, mm - 1, dd);
     const isTodaySel = sel === dKey(now.getFullYear(), now.getMonth(), now.getDate());
     const st = dayStats(sel, raw);
-    const msg = st.note ? st.note : (st.eggs > 0 ? `এই দিনে ${bnD(st.eggs)} পাতা ডিম সংগ্রহ হয়েছে।` : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।');
-    const buyRows = st.items.map((x, i) => `<div class="cal-row"><span>${bnD(i + 1)}. ${escH(x.label)}</span><b>${money(x.v)}</b></div>`).join('') || '<div class="cal-row"><span>এই দিনে কোনো কেনাকাটা নেই</span><b>৳ ০</b></div>';
-    box.innerHTML = `
-      <div class="cal-month">
-        <button class="cal-arrow" data-cal="-1" aria-label="আগের মাস"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="cal-mpill"><img src="${CAL_IC.calendar_icon}" alt=""><b>${MONTHS_BN[m]} ${bnD(y)}</b></div>
-        <button class="cal-arrow" data-cal="1" aria-label="পরের মাস"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
-      </div>
-      <div class="cal-grid-wrap">
-        <div class="cal-week">${DAYS_BN.map(x => `<span>${x}</span>`).join('')}</div>
-        <div class="cal-grid">${cells}</div>
-      </div>
-      <div class="cal-dayband"><img src="${CAL_IC.calendar_icon}" alt=""><b>${bnD(dd)} ${MONTHS_BN[mm - 1]} ${bnD(yy)}, ${WEEK_FULL[selDate.getDay()]}</b>${isTodaySel ? '<span class="cal-today-pill">✔ আজকের দিন</span>' : ''}</div>
-
-      <div class="cal-note-card">
-        <div class="cal-note-h"><img src="${CAL_IC.notebook}" alt=""><b>আজকের নোট</b></div>
-        <textarea id="cal-note" maxlength="100" oninput="document.getElementById('cal-cnt').textContent=this.value.length+'/100'" placeholder="আজকের বিষয়ে কিছু লিখুন…">${escH(st.note)}</textarea>
-        <div class="cal-cnt"><span id="cal-cnt">${bnD(st.note.length)}/100</span></div>
-      </div>
-      <button class="cal-savebtn" data-calsave="${escH(sel)}"><img src="${CAL_IC.save_icon}" alt=""><span>নোট সংরক্ষণ করুন</span></button>
-      <div class="cal-two">
-        <div class="cal-left">
-          <div class="cal-msg-card"><img class="cal-hen" src="${CAL_IC.chicken}" alt="">
-            <div class="cal-bubble"><div class="cal-bubble-h"><img src="${CAL_IC.megaphone}" alt=""><b>আজকের বার্তা</b></div><p>${escH(msg)}</p>${st.note ? `<p class="cal-note-echo">📝 ${escH(st.note)}</p>` : ''}</div></div>
-          <div class="cal-buy-card"><div class="cal-buy-h"><img src="${CAL_IC.coin_bag}" alt=""><b>কেনাকাটির বিবরণ</b></div>${buyRows}</div>
-        </div>
-        <div class="cal-right">
-          <div class="cal-egg-card"><div class="cal-egg-h"><b>ডিম সংগ্রহ</b></div><img src="${CAL_IC.basket}" alt=""><div class="cal-egg-n">${bnD(st.eggs)} <small>পাতা</small></div>${st.dead ? `<small class="cal-dead">মৃত্যু: ${bnD(st.dead)}</small>` : ''}</div>
-          <div class="cal-fin">
-            <div class="cal-fin-r"><img src="${CAL_IC.chart_up}" alt=""><span>আয়</span><b class="ok">${money(st.sales)}</b></div>
-            <div class="cal-fin-r"><img src="${CAL_IC.wallet}" alt=""><span>খরচ</span><b class="bad">${money(st.spend)}</b></div>
-            <div class="cal-fin-r"><img src="${CAL_IC.trophy}" alt=""><span>লাভ</span><b class="ok">${money(st.sales - st.spend)}</b></div>
-            <div class="cal-fin-r"><img src="${CAL_IC.coin_bag}" alt=""><span>অন্যান্য খরচ</span><b class="bad">${money(st.other)}</b></div>
-          </div>
-        </div>
-      </div>
-;
+    const msg = st.eggs > 0 ? ('এই দিনে ' + bnD(st.eggs) + ' পাতা ডিম সংগ্রহ হয়েছে।') : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।';
+    const noteEcho = st.note ? ('<p class="cal-note-echo">📝 ' + escH(st.note) + '</p>') : '';
+    const buyRows = st.items.map((x, i) => '<div class="cal-row"><span>' + bnD(i + 1) + '. ' + escH(x.label) + '</span><b>' + money(x.v) + '</b></div>').join('') || '<div class="cal-row"><span>এই দিনে কোনো কেনাকাটা নেই</span><b>৳ ০</b></div>';
+    const weekHead = DAYS_BN.map(x => '<span>' + x + '</span>').join('');
+    const deadLine = st.dead ? ('<small class="cal-dead">মৃত্যু: ' + bnD(st.dead) + '</small>') : '';
+    box.innerHTML =
+      '<div class="cal-month">' +
+        '<button class="cal-arrow" data-cal="-1" aria-label="আগের মাস"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>' +
+        '<div class="cal-mpill"><img src="' + CAL_IC.calendar_icon + '" alt=""><b>' + MONTHS_BN[m] + ' ' + bnD(y) + '</b></div>' +
+        '<button class="cal-arrow" data-cal="1" aria-label="পরের মাস"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>' +
+      '</div>' +
+      '<div class="cal-grid-wrap">' +
+        '<div class="cal-week">' + weekHead + '</div>' +
+        '<div class="cal-grid">' + cells + '</div>' +
+      '</div>' +
+      '<div class="cal-dayband"><img src="' + CAL_IC.calendar_icon + '" alt=""><b>' + bnD(dd) + ' ' + MONTHS_BN[mm - 1] + ' ' + bnD(yy) + ', ' + WEEK_FULL[selDate.getDay()] + '</b>' + (isTodaySel ? '<span class="cal-today-pill">✔ আজকের দিন</span>' : '') + '</div>' +
+      '<div class="cal-two">' +
+        '<div class="cal-left">' +
+          '<div class="cal-msg-card"><img class="cal-hen" src="' + CAL_IC.chicken + '" alt="">' +
+            '<div class="cal-bubble"><div class="cal-bubble-h"><img src="' + CAL_IC.megaphone + '" alt=""><b>আজকের বার্তা</b></div><p>' + escH(msg) + '</p>' + noteEcho + '</div></div>' +
+          '<div class="cal-buy-card"><div class="cal-buy-h"><img src="' + CAL_IC.coin_bag + '" alt=""><b>কেনাকাটির বিবরণ</b></div>' + buyRows + '</div>' +
+        '</div>' +
+        '<div class="cal-right">' +
+          '<div class="cal-egg-card"><div class="cal-egg-h"><b>ডিম সংগ্রহ</b></div><img src="' + CAL_IC.basket + '" alt=""><div class="cal-egg-n">' + bnD(st.eggs) + ' <small>পাতা</small></div>' + deadLine + '</div>' +
+          '<div class="cal-fin">' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.chart_up + '" alt=""><span>আয়</span><b class="ok">' + money(st.sales) + '</b></div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.wallet + '" alt=""><span>খরচ</span><b class="bad">' + money(st.spend) + '</b></div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.trophy + '" alt=""><span>লাভ</span><b class="ok">' + money(st.sales - st.spend) + '</b></div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.coin_bag + '" alt=""><span>অন্যান্য খরচ</span><b class="bad">' + money(st.other) + '</b></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cal-note-card">' +
+        '<div class="cal-note-h"><img src="' + CAL_IC.notebook + '" alt=""><b>আজকের নোট</b></div>' +
+        '<textarea id="cal-note" maxlength="100" oninput="document.getElementById(\'cal-cnt\').textContent=this.value.length+\'/100\'" placeholder="আজকের বিষয়ে কিছু লিখুন…">' + escH(st.note) + '</textarea>' +
+        '<div class="cal-cnt"><span id="cal-cnt">' + bnD(st.note.length) + '/100</span></div>' +
+      '</div>' +
+      '<button class="cal-savebtn" data-calsave="' + escH(sel) + '"><img src="' + CAL_IC.save_icon + '" alt=""><span>নোট সংরক্ষণ করুন</span></button>';
   }
   function openCalendar() {
-    const old = document.getElementById('cal-page'); if (old) old.remove();
+    const old = document.getElementById('cal-page');
+    if (old) old.remove();
     const now = new Date();
     window.__CAL = { y: now.getFullYear(), m: now.getMonth(), sel: dKey(now.getFullYear(), now.getMonth(), now.getDate()) };
     const farm = (window.calFarmName && window.calFarmName()) || 'আমার খামার';
     const wrap = document.createElement('div');
     wrap.id = 'cal-page';
-    wrap.innerHTML = `<div class="cal-hdr"><button class="cal-back" id="cal-close" aria-label="ফিরে যান">←</button><img class="cal-hdr-ic" src="${CAL_IC.calendar_icon}" alt=""><h2>ক্যালেন্ডার</h2><div class="cal-farm"><img src="${CAL_IC.farm_chicken}" alt=""><span>${escH(farm)}</span></div></div><div class="cal-scroll"><div id="cal-body"></div></div>`;
+    const hdr = document.createElement('div');
+    hdr.className = 'cal-hdr';
+    hdr.innerHTML = '<button class="cal-back" id="cal-close" aria-label="ফিরে যান">←</button>' +
+      '<img class="cal-hdr-ic" src="' + CAL_IC.calendar_icon + '" alt="">' +
+      '<h2>ক্যালেন্ডার</h2>' +
+      '<div class="cal-farm"><img src="' + CAL_IC.farm_chicken + '" alt=""><span>' + escH(farm) + '</span></div>';
+    const scroll = document.createElement('div');
+    scroll.className = 'cal-scroll';
+    const body = document.createElement('div');
+    body.id = 'cal-body';
+    scroll.appendChild(body);
+    wrap.appendChild(hdr);
+    wrap.appendChild(scroll);
     document.body.appendChild(wrap);
     calRender();
     wrap.addEventListener('click', e => {
@@ -3769,12 +3787,19 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
       const dd = e.target.closest('[data-day]');
       if (dd) { window.__CAL.sel = dd.dataset.day; calRender(); return; }
       const sv = e.target.closest('[data-calsave]');
-      if (sv) { const t = (document.getElementById('cal-note') || {}).value || ''; if (window.calSaveNote && t.trim()) { window.calSaveNote(sv.dataset.calsave, t.trim()); } return; }
+      if (sv) {
+        const t = (document.getElementById('cal-note') || {}).value || '';
+        if (window.calSaveNote && t.trim()) { window.calSaveNote(sv.dataset.calsave, t.trim()); }
+        return;
+      }
       const nb = e.target.closest('[data-cal]');
       if (nb) {
-        let mm = window.__CAL.m + Number(nb.dataset.cal), yy = window.__CAL.y;
-        if (mm > 11) { mm = 0; yy++; } if (mm < 0) { mm = 11; yy--; }
-        window.__CAL = Object.assign(window.__CAL, { y: yy, m: mm }); calRender();
+        let mm = window.__CAL.m + Number(nb.dataset.cal);
+        let yy = window.__CAL.y;
+        if (mm > 11) { mm = 0; yy++; }
+        if (mm < 0) { mm = 11; yy--; }
+        window.__CAL = Object.assign(window.__CAL, { y: yy, m: mm });
+        calRender();
       }
     });
   }
