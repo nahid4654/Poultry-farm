@@ -1330,7 +1330,7 @@
         const fcol = (k) => colx('farms', CUR, k);
 window.calData = () => RAW;
 window.calFarmName = () => { const f = FARMS.find(x => x.id === CUR); return f ? f.name : ''; };
-window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'note', d, text, ...stamp() });
+window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'daynote', d, text, ...stamp() });
         const newId = (k) => doc(fcol(k)).id;
         const stamp = () => ({ ts: Date.now(), by: ME.name, uid: ME.uid });
 
@@ -3568,6 +3568,29 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'note', d, text,
 #cal-page .cal-buy-card{min-width:0}
 #cal-page .cal-row span{min-width:0}
 @media (max-width:380px){ #cal-page .cal-two{grid-template-columns:minmax(0,1fr)} #cal-page .cal-bubble-h{flex-wrap:wrap} }
+#cal-page .cal-hen{width:64px;height:64px}
+#cal-page .cal-msg-card{grid-template-columns:64px minmax(0,1fr)}
+#cal-page .cal-bubble p{font-size:11px;line-height:1.35}
+#cal-page .cal-bubble-h b{font-size:11.5px}
+#cal-page .cal-bubble-h img{width:18px;height:18px}
+#cal-page .cal-buy-h b{font-size:11.5px}
+#cal-page .cal-row{font-size:11px;padding:3px 0}
+#cal-page .cal-row b{font-size:11px}
+#cal-page .cal-note-card textarea{font-size:12px;min-height:56px}
+#cal-page .cal-note-h b{font-size:13px}
+#cal-page .cal-savebtn{font-size:13px;padding:10px}
+#cal-page .cal-msg-card{grid-template-columns:70px minmax(0,1fr);padding:5px;gap:6px}
+#cal-page .cal-hen{width:70px;height:70px}
+#cal-page .cal-bubble{padding:6px}
+#cal-page .cal-bubble-h{font-size:12px}
+#cal-page .cal-bubble-h img{width:18px;height:18px}
+#cal-page .cal-bubble p{font-size:11px;line-height:1.4}
+#cal-page .cal-msg-card{grid-template-columns:70px minmax(0,1fr)}
+#cal-page .cal-hen{width:70px;height:70px}
+#cal-page .cal-bubble-h b{font-size:11px}
+#cal-page .cal-bubble-h img{width:18px;height:18px}
+#cal-page .cal-bubble p{font-size:11px;line-height:1.4}
+#cal-page .cal-note-echo{color:#14532d;font-weight:700;margin-top:4px}
 #bottombar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid #e2e8f0;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));justify-content:space-around;align-items:center;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
 body.layer-bar #bottombar{display:flex}
 body.layer-bar{padding-bottom:86px}
@@ -3628,7 +3651,9 @@ body.layer-bar .bigcards .bcard[data-t="ai"],body.layer-bar .bigcards .bcard[dat
     const b = e.target.closest('[data-bb]');
     if (!b) return;
     const k = b.dataset.bb;
-    if (k === 'home') { const pf = document.getElementById('farm-profile-panel'); if (pf) pf.remove(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const openCal = document.getElementById('cal-page');
+    if (openCal && k !== 'cal') openCal.remove();
+    if (k === 'home') { const pf = document.getElementById('farm-profile-panel'); if (pf) pf.remove(); setActive('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (k !== 'new') setActive(k);
     if (k === 'cal') { openCalendar(); return; }
     if (k === 'ai') { if (!clickSel('[data-t="ai"]')) window.scrollTo({ top: 0 }); return; }
@@ -3649,19 +3674,26 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
   const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = n => '৳ ' + bnD(Math.round(Number(n) || 0).toLocaleString('en-US'));
   function dayStats(key, raw) {
-    const logs = ((raw && raw.logs) || []).filter(x => x.d === key);
     const fin = ((raw && raw.fin) || []).filter(x => x.d === key);
+    const logs = ((raw && raw.logs) || []).filter(x => x.d === key);
     const sum = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
-    const notExp = x => x.t !== 'sale' && x.t !== 'note' && x.t !== 'hsale';
+    const isSale = x => x.kind === 'sale' || x.t === 'sale';
+    const isExp = x => x.kind === 'buy' || x.kind === 'med' || x.kind === 'note';
+    const isVac = x => x.kind === 'med' && x.note === 'ভ্যাকসিন';
+    const isMed = x => x.kind === 'med' && x.note !== 'ভ্যাকসিন';
+    const expItems = fin.filter(isExp).map(x => ({
+      label: x.kind === 'buy' ? 'খাবার' : (x.kind === 'med' ? (x.note || 'ওষুধ') : (x.text || 'অন্যান্য খরচ')),
+      v: Number(x.v) || 0
+    }));
     return {
-      logs, fin,
       eggs: sum(logs, x => x.eggs), dead: sum(logs, x => x.dead),
-      sales: sum(fin.filter(x => x.t === 'sale'), x => x.v),
-      spend: sum(fin.filter(notExp), x => x.v),
-      med: sum(fin.filter(x => x.t === 'med' && x.kind !== 'vac'), x => x.v),
-      vac: sum(fin.filter(x => x.t === 'med' && x.kind === 'vac'), x => x.v),
-      buys: fin.filter(notExp),
-      note: fin.filter(x => x.t === 'note').map(x => x.text || '').join('\n')
+      sales: sum(fin.filter(isSale), x => x.v),
+      spend: sum(fin.filter(isExp), x => x.v),
+      med: sum(fin.filter(isMed), x => x.v),
+      vac: sum(fin.filter(isVac), x => x.v),
+      other: sum(fin.filter(x => x.kind === 'note'), x => x.v),
+      items: expItems,
+      note: fin.filter(x => x.t === 'daynote').map(x => x.text || '').join('\n')
     };
   }
   function calRender() {
@@ -3672,7 +3704,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     const now = new Date();
     const first = new Date(y, m, 1).getDay();
     const days = new Date(y, m + 1, 0).getDate();
-    const notesOn = new Set(((raw && raw.fin) || []).filter(x => x.t === 'note' && x.d).map(x => x.d));
+    const notesOn = new Set(((raw && raw.fin) || []).filter(x => x.t === 'daynote' && x.d).map(x => x.d));
     let cells = '';
     for (let i = 0; i < first; i++) cells += '<div class="cal-d"></div>';
     for (let d = 1; d <= days; d++) {
@@ -3684,8 +3716,8 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     const selDate = new Date(yy, mm - 1, dd);
     const isTodaySel = sel === dKey(now.getFullYear(), now.getMonth(), now.getDate());
     const st = dayStats(sel, raw);
-    const msg = st.eggs > 0 ? `এই দিনে ${bnD(st.eggs)} পাতা ডিম সংগ্রহ হয়েছে।` : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।';
-    const buyRows = st.buys.map((x, i) => `<div class="cal-row"><span>${bnD(i + 1)}. ${escH(x.name || x.t || '')}</span><b>${money(x.v)}</b></div>`).join('') || '<div class="cal-row"><span>এই দিনে কোনো কেনাকাটা নেই</span><b>৳ ০</b></div>';
+    const msg = st.note ? st.note : (st.eggs > 0 ? `এই দিনে ${bnD(st.eggs)} পাতা ডিম সংগ্রহ হয়েছে।` : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।');
+    const buyRows = st.items.map((x, i) => `<div class="cal-row"><span>${bnD(i + 1)}. ${escH(x.label)}</span><b>${money(x.v)}</b></div>`).join('') || '<div class="cal-row"><span>এই দিনে কোনো কেনাকাটা নেই</span><b>৳ ০</b></div>';
     box.innerHTML = `
       <div class="cal-month">
         <button class="cal-arrow" data-cal="-1" aria-label="আগের মাস"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -3697,10 +3729,17 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
         <div class="cal-grid">${cells}</div>
       </div>
       <div class="cal-dayband"><img src="${CAL_IC.calendar_icon}" alt=""><b>${bnD(dd)} ${MONTHS_BN[mm - 1]} ${bnD(yy)}, ${WEEK_FULL[selDate.getDay()]}</b>${isTodaySel ? '<span class="cal-today-pill">✔ আজকের দিন</span>' : ''}</div>
+
+      <div class="cal-note-card">
+        <div class="cal-note-h"><img src="${CAL_IC.notebook}" alt=""><b>আজকের নোট</b></div>
+        <textarea id="cal-note" maxlength="100" oninput="document.getElementById('cal-cnt').textContent=this.value.length+'/100'" placeholder="আজকের বিষয়ে কিছু লিখুন…">${escH(st.note)}</textarea>
+        <div class="cal-cnt"><span id="cal-cnt">${bnD(st.note.length)}/100</span></div>
+      </div>
+      <button class="cal-savebtn" data-calsave="${escH(sel)}"><img src="${CAL_IC.save_icon}" alt=""><span>নোট সংরক্ষণ করুন</span></button>
       <div class="cal-two">
         <div class="cal-left">
           <div class="cal-msg-card"><img class="cal-hen" src="${CAL_IC.chicken}" alt="">
-            <div class="cal-bubble"><div class="cal-bubble-h"><img src="${CAL_IC.megaphone}" alt=""><b>আজকের বার্তা</b></div><p>${escH(msg)}</p></div></div>
+            <div class="cal-bubble"><div class="cal-bubble-h"><img src="${CAL_IC.megaphone}" alt=""><b>আজকের বার্তা</b></div><p>${escH(msg)}</p>${st.note ? `<p class="cal-note-echo">📝 ${escH(st.note)}</p>` : ''}</div></div>
           <div class="cal-buy-card"><div class="cal-buy-h"><img src="${CAL_IC.coin_bag}" alt=""><b>কেনাকাটির বিবরণ</b></div>${buyRows}</div>
         </div>
         <div class="cal-right">
@@ -3709,15 +3748,11 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
             <div class="cal-fin-r"><img src="${CAL_IC.chart_up}" alt=""><span>আয়</span><b class="ok">${money(st.sales)}</b></div>
             <div class="cal-fin-r"><img src="${CAL_IC.wallet}" alt=""><span>খরচ</span><b class="bad">${money(st.spend)}</b></div>
             <div class="cal-fin-r"><img src="${CAL_IC.trophy}" alt=""><span>লাভ</span><b class="ok">${money(st.sales - st.spend)}</b></div>
+            <div class="cal-fin-r"><img src="${CAL_IC.coin_bag}" alt=""><span>অন্যান্য খরচ</span><b class="bad">${money(st.other)}</b></div>
           </div>
         </div>
       </div>
-      <div class="cal-note-card">
-        <div class="cal-note-h"><img src="${CAL_IC.notebook}" alt=""><b>আজকের নোট</b></div>
-        <textarea id="cal-note" maxlength="100" oninput="document.getElementById('cal-cnt').textContent=this.value.length+'/100'" placeholder="আজকের বিষয়ে কিছু লিখুন…">${escH(st.note)}</textarea>
-        <div class="cal-cnt"><span id="cal-cnt">${bnD(st.note.length)}/100</span></div>
-      </div>
-      <button class="cal-savebtn" data-calsave="${escH(sel)}"><img src="${CAL_IC.save_icon}" alt=""><span>নোট সংরক্ষণ করুন</span></button>`;
+;
   }
   function openCalendar() {
     const old = document.getElementById('cal-page'); if (old) old.remove();
@@ -3746,6 +3781,10 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
   function syncBar() {
     const t = window.ACTIVE_FARM && window.ACTIVE_FARM.type; const app = document.getElementById('app-screen'); const shown = !!app && !app.classList.contains('hidden') && getComputedStyle(app).display !== 'none'; const on = !!(shown && (!t || t === 'layer'));
     document.body.classList.toggle('layer-bar', on);
+    if (on && document.querySelector('.tiles') && !document.getElementById('farm-view') && !document.getElementById('cal-page')) {
+      const cur = document.querySelector('#bottombar .on');
+      if (!cur || cur.dataset.bb !== 'home') { const tr = document.querySelector('.tiles').getBoundingClientRect(); if (tr.height > 0 && tr.top < window.innerHeight) setActive('home'); }
+    }
   }
   setInterval(syncBar, 400);
   document.addEventListener('click', () => setTimeout(syncBar, 60));
