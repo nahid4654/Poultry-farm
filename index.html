@@ -1331,7 +1331,7 @@
 window.calData = () => RAW;
 window.calFarmName = () => { const f = FARMS.find(x => x.id === CUR); return f ? f.name : ''; };
 window.appGo = (t) => { const ov = document.getElementById('farm-view'); if (ov) ov.remove(); const pp = document.getElementById('farm-profile-panel'); if (pp) pp.remove(); if (!ME.role) return; tab = t; if (t === 'team' || t === 'admin') loadTeam(); if (t === 'feedback') loadFb(); render(false); };
-window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'daynote', d, text, ...stamp() });
+window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'daynote', d, text, ...stamp() });
         const newId = (k) => doc(fcol(k)).id;
         const stamp = () => ({ ts: Date.now(), by: ME.name, uid: ME.uid });
 
@@ -3543,7 +3543,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'daynote', d, te
 #cal-page .cal-fin-r{grid-template-columns:40px 1fr auto;padding:10px 10px}
 #cal-page .cal-fin-r img{width:36px;height:36px}
 #cal-page .cal-fin-r span{font-size:15px}
-#cal-page .cal-fin-r b{font-size:22px;font-weight:900}
+#cal-page .cal-fin-r b{font-weight:900;white-space:nowrap}
 #cal-page .cal-egg-n{font-size:34px}
 #cal-page .cal-egg-card img{width:130px}
 #cal-page .cal-row b{font-size:14px;font-weight:800;color:#0f172a}
@@ -3730,8 +3730,23 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
         { label: 'ভ্যাকসিন', v: vac, lines: toLines(vacFin) },
         { label: 'অন্যান্য খরচ', v: other, lines: toLines(othFin) }
       ],
-      note: fin.filter(x => x.t === 'daynote').map(x => x.text || '').join('\n')
+      note: (fin.filter(x => x.t === 'daynote').sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))[0] || {}).text || ''
     };
+  }
+  function bigMoney(n) {
+    const v = Math.round(Number(n) || 0);
+    if (String(Math.abs(v)).length > 8) return '৳ ' + bnD((v / 1000000).toFixed(1)) + 'M';
+    return '৳ ' + bnD(v.toLocaleString('en-US'));
+  }
+  function bigB(cls, n) {
+    const t = bigMoney(n);
+    const fs = t.length > 11 ? 12 : t.length > 9 ? 14 : t.length > 7 ? 16 : 18;
+    return '<b class="' + cls + '" style="font-size:' + fs + 'px;white-space:nowrap">' + t + '</b>';
+  }
+  function trayText(n) {
+    const v = Math.round(Number(n) || 0);
+    const trays = Math.floor(v / 30), rem = v % 30;
+    return bnD(trays) + (rem ? '.' + bnD(rem) : '');
   }
   function calRender() {
     const box = document.getElementById('cal-body');
@@ -3757,7 +3772,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     const selDate = new Date(yy, mm - 1, dd);
     const isTodaySel = sel === dKey(now.getFullYear(), now.getMonth(), now.getDate());
     const st = dayStats(sel, raw);
-    const msg = st.eggs > 0 ? ('এই দিনে ' + bnD(st.eggs) + ' পাতা ডিম সংগ্রহ হয়েছে।') : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।';
+    const msg = st.eggs > 0 ? ('এই দিনে ' + trayText(st.eggs) + ' পাতা ডিম সংগ্রহ হয়েছে।') : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।';
     const noteEcho = st.note ? ('<p class="cal-note-echo">📝 ' + escH(st.note) + '</p>') : '';
     const buyRows = st.items.map((x, i) => '<div class="cal-row"><span>' + bnD(i + 1) + '. ' + escH(x.label) + '</span><b>' + money(x.v) + '</b></div>' + '').join('');
     const weekHead = DAYS_BN.map(x => '<span>' + x + '</span>').join('');
@@ -3780,13 +3795,12 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
           '<div class="cal-buy-card"><div class="cal-buy-h"><img src="' + CAL_IC.coin_bag + '" alt=""><b>কেনাকাটির বিবরণ</b></div>' + buyRows + '</div>' +
         '</div>' +
         '<div class="cal-right">' +
-          '<div class="cal-egg-card"><div class="cal-egg-h"><b>ডিম সংগ্রহ</b></div><img src="' + CAL_IC.basket + '" alt=""><div class="cal-egg-n">' + bnD(st.eggs) + ' <small>পাতা</small></div>' + deadLine + '</div>' +
+          '<div class="cal-egg-card"><div class="cal-egg-h"><b>ডিম সংগ্রহ</b></div><img src="' + CAL_IC.basket + '" alt=""><div class="cal-egg-n">' + trayText(st.eggs) + ' <small>পাতা</small></div>' + deadLine + '</div>' +
           '<div class="cal-fin">' +
-            '<div class="cal-fin-r"><img src="' + CAL_IC.chart_up + '" alt=""><span>আয়</span><b class="ok">' + money(st.sales) + '</b></div>' +
-            '<div class="cal-fin-r"><img src="' + CAL_IC.wallet + '" alt=""><span>খরচ</span><b class="bad">' + money(st.spend) + '</b></div>' +
-            '<div class="cal-fin-r"><img src="' + CAL_IC.trophy + '" alt=""><span>লাভ</span><b class="ok">' + money(st.sales - st.spend) + '</b></div>' +
-            '<div class="cal-fin-r"><img src="' + CAL_IC.coin_bag + '" alt=""><span>অন্যান্য খরচ</span><b class="bad">' + money(st.other) + '</b></div>' +
-          '</div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.chart_up + '" alt=""><span>আয়</span>' + bigB('ok', st.sales) + '</div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.wallet + '" alt=""><span>খরচ</span>' + bigB('bad', st.spend) + '</div>' +
+            '<div class="cal-fin-r"><img src="' + CAL_IC.trophy + '" alt=""><span>লাভ</span>' + bigB('ok', st.sales - st.spend) + '</div>' +
+            '</div>' +
         '</div>' +
       '</div>' +
       '<div class="cal-note-card">' +
