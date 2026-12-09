@@ -3567,6 +3567,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin')), { t: 'daynote', d, te
 #cal-page .cal-bubble{min-width:0}
 #cal-page .cal-buy-card{min-width:0}
 #cal-page .cal-row span{min-width:0}
+#cal-page .cal-sub{display:block;padding:0 0 3px 14px;font-size:11px;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:380px){ #cal-page .cal-two{grid-template-columns:minmax(0,1fr)} #cal-page .cal-bubble-h{flex-wrap:wrap} }
 #cal-page .cal-hen{width:64px;height:64px}
 #cal-page .cal-msg-card{grid-template-columns:64px minmax(0,1fr)}
@@ -3676,23 +3677,36 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
   function dayStats(key, raw) {
     const fin = ((raw && raw.fin) || []).filter(x => x.d === key);
     const logs = ((raw && raw.logs) || []).filter(x => x.d === key);
+    const buysDay = (((raw && raw.buys) || [])).filter(x => x.d === key);
+    const rateOf = {};
+    (((raw && raw.fin) || [])).forEach(x => { if (x.t === 'brate' && x.ref) rateOf[x.ref] = Number(x.rate) || 0; });
     const sum = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
-    const isSale = x => x.kind === 'sale' || x.t === 'sale';
-    const isExp = x => x.kind === 'buy' || x.kind === 'med' || x.kind === 'note';
-    const isVac = x => x.kind === 'med' && x.note === 'ভ্যাকসিন';
-    const isMed = x => x.kind === 'med' && x.note !== 'ভ্যাকসিন';
-    const expItems = fin.filter(isExp).map(x => ({
-      label: x.kind === 'buy' ? 'খাবার' : (x.kind === 'med' ? (x.note || 'ওষুধ') : (x.text || 'অন্যান্য খরচ')),
-      v: Number(x.v) || 0
-    }));
+    const isSale = x => x.t === 'sale';
+    const isOther = x => x.t === 'note' && Number(x.v) > 0;
+    const isVac = x => x.t === 'med' && x.kind === 'vac';
+    const isMed = x => x.t === 'med' && x.kind !== 'vac';
+    const feedLines = buysDay.map(x => {
+      const rate = rateOf[x.id] || 0;
+      return { text: bnD(Number(x.bags) || 0) + ' বস্তা × ' + money(rate), v: (Number(x.bags) || 0) * rate };
+    });
+    const medFin = fin.filter(isMed), vacFin = fin.filter(isVac), othFin = fin.filter(isOther);
+    const toLines = arr => arr.map(x => ({ text: x.name || x.text || '', v: Number(x.v) || 0 }));
+    const feed = sum(feedLines, x => x.v);
+    const med = sum(medFin, x => x.v);
+    const vac = sum(vacFin, x => x.v);
+    const other = sum(othFin, x => x.v);
+    const sales = sum(fin.filter(isSale), x => x.v);
     return {
       eggs: sum(logs, x => x.eggs), dead: sum(logs, x => x.dead),
-      sales: sum(fin.filter(isSale), x => x.v),
-      spend: sum(fin.filter(isExp), x => x.v),
-      med: sum(fin.filter(isMed), x => x.v),
-      vac: sum(fin.filter(isVac), x => x.v),
-      other: sum(fin.filter(x => x.kind === 'note'), x => x.v),
-      items: expItems,
+      sales: sales,
+      spend: feed + med + vac + other,
+      med: med, vac: vac, other: other, feed: feed,
+      items: [
+        { label: 'খাবার', v: feed, lines: feedLines },
+        { label: 'ঔষধ', v: med, lines: toLines(medFin) },
+        { label: 'ভ্যাকসিন', v: vac, lines: toLines(vacFin) },
+        { label: 'অন্যান্য খরচ', v: other, lines: toLines(othFin) }
+      ],
       note: fin.filter(x => x.t === 'daynote').map(x => x.text || '').join('\n')
     };
   }
@@ -3722,7 +3736,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     const st = dayStats(sel, raw);
     const msg = st.eggs > 0 ? ('এই দিনে ' + bnD(st.eggs) + ' পাতা ডিম সংগ্রহ হয়েছে।') : 'এই দিনে কোনো ডিম সংগ্রহের হিসাব লেখা নেই।';
     const noteEcho = st.note ? ('<p class="cal-note-echo">📝 ' + escH(st.note) + '</p>') : '';
-    const buyRows = st.items.map((x, i) => '<div class="cal-row"><span>' + bnD(i + 1) + '. ' + escH(x.label) + '</span><b>' + money(x.v) + '</b></div>').join('') || '<div class="cal-row"><span>এই দিনে কোনো কেনাকাটা নেই</span><b>৳ ০</b></div>';
+    const buyRows = st.items.map((x, i) => '<div class="cal-row"><span>' + bnD(i + 1) + '. ' + escH(x.label) + '</span><b>' + money(x.v) + '</b></div>' + ((x.label === 'ঔষধ' || x.label === 'ভ্যাকসিন') ? (x.lines || []).map(l => '<div class="cal-sub">' + escH(l.text) + '</div>').join('') : '')).join('');
     const weekHead = DAYS_BN.map(x => '<span>' + x + '</span>').join('');
     const deadLine = st.dead ? ('<small class="cal-dead">মৃত্যু: ' + bnD(st.dead) + '</small>') : '';
     box.innerHTML =
@@ -3739,7 +3753,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
       '<div class="cal-two">' +
         '<div class="cal-left">' +
           '<div class="cal-msg-card"><img class="cal-hen" src="' + CAL_IC.chicken + '" alt="">' +
-            '<div class="cal-bubble"><div class="cal-bubble-h"><img src="' + CAL_IC.megaphone + '" alt=""><b>আজকের বার্তা</b></div><p>' + escH(msg) + '</p>' + noteEcho + '</div></div>' +
+            '<div class="cal-bubble"><div class="cal-bubble-h"><img src="' + CAL_IC.megaphone + '" alt=""><b>আজকের বার্তা</b></div><p id="cal-top-msg" data-def="' + escH(msg) + '">' + escH(st.note || msg) + '</p></div></div>' +
           '<div class="cal-buy-card"><div class="cal-buy-h"><img src="' + CAL_IC.coin_bag + '" alt=""><b>কেনাকাটির বিবরণ</b></div>' + buyRows + '</div>' +
         '</div>' +
         '<div class="cal-right">' +
@@ -3754,7 +3768,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
       '</div>' +
       '<div class="cal-note-card">' +
         '<div class="cal-note-h"><img src="' + CAL_IC.notebook + '" alt=""><b>আজকের নোট</b></div>' +
-        '<textarea id="cal-note" maxlength="100" oninput="document.getElementById(\'cal-cnt\').textContent=this.value.length+\'/100\'" placeholder="আজকের বিষয়ে কিছু লিখুন…">' + escH(st.note) + '</textarea>' +
+        '<textarea id="cal-note" maxlength="100" oninput="document.getElementById(\'cal-cnt\').textContent=this.value.length+\'/100\'; var tm=document.getElementById(\'cal-top-msg\'); if(tm){ tm.textContent=this.value.trim()||tm.dataset.def; }" placeholder="আজকের বিষয়ে কিছু লিখুন…">' + escH(st.note) + '</textarea>' +
         '<div class="cal-cnt"><span id="cal-cnt">' + bnD(st.note.length) + '/100</span></div>' +
       '</div>' +
       '<button class="cal-savebtn" data-calsave="' + escH(sel) + '"><img src="' + CAL_IC.save_icon + '" alt=""><span>নোট সংরক্ষণ করুন</span></button>';
