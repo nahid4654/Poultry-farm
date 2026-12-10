@@ -841,6 +841,7 @@ const mgBody = () => {
   const menuOpen = window.MG_MENU || '';
   const isMain = isOwner() && !BASE.length && ME.id === primaryOwnerEmail;
   window.MG_PHOTO = window.MG_PHOTO || { owner: '', staff: '' };
+  const fv = (k) => (window.MG_FORM && window.MG_FORM[k]) || '';
   const pic = (url, k, cls) => url ? ('<img class="' + (cls || '') + '" src="' + url + '" alt="">') : img(k, cls);
   const camBtn = (who) => '<label class="mg-cam"><input type="file" accept="image/*" hidden data-mg="photo" data-k="' + who + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M9 4l-1.5 2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L15 4H9zm3 4.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg></label>';
   const img = (k, cls) => '<img class="' + (cls || '') + '" src="' + MGA[k] + '" alt="">';
@@ -850,8 +851,8 @@ const mgBody = () => {
   const homeBtn = '<button class="mg-circle" data-mg="home" aria-label="হোম"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg></button>';
   const header = (icon, title) => '<div class="mg-hdr">' + backBtn + '<div class="mg-title">' + img(icon, 'mg-hic') + '<b>' + title + '</b></div>' + homeBtn + '</div>';
   const tabs = '<div class="mg-tabs">'
-    + '<button class="mg-tab ' + (tab === 'owner' ? 'on' : '') + '" data-mg="tab" data-t="owner">' + img(tab === 'owner' ? 'tab_crown_on' : 'tab_crown_off', 'mg-ti') + '<span>মালিক</span></button>'
-    + '<button class="mg-tab ' + (tab === 'staff' ? 'on' : '') + '" data-mg="tab" data-t="staff">' + img(tab === 'staff' ? 'tab_team_on' : 'tab_team_off', 'mg-ti') + '<span>স্টাফ</span></button></div>';
+    + '<button class="mg-tab ' + (tab === 'owner' ? 'on' : '') + '" data-mg="tab" data-tb="owner">' + img(tab === 'owner' ? 'tab_crown_on' : 'tab_crown_off', 'mg-ti') + '<span>মালিক</span></button>'
+    + '<button class="mg-tab ' + (tab === 'staff' ? 'on' : '') + '" data-mg="tab" data-tb="staff">' + img(tab === 'staff' ? 'tab_team_on' : 'tab_team_off', 'mg-ti') + '<span>স্টাফ</span></button></div>';
   const bnDig = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
   window.MG_PICK = window.MG_PICK || { 'tf-partner': [], 'tf-staff': [] };
   const farmPick = (cls) => {
@@ -888,11 +889,12 @@ const mgBody = () => {
       added = row.addedAt ? bnDate(row.addedAt) : '—';
     }
     const title = isOwnerK ? 'মালিকের বিস্তারিত তথ্য' : 'স্টাফের বিস্তারিত তথ্য';
-    const editBtn = canEdit ? '<button class="mg-dedit-btn" data-mg="' + (editing ? 'editcancel' : 'edit') + '" aria-label="সম্পাদনা">' + (editing ? 'বাতিল' : '✎') + '</button>' : '';
+
     const detRow = (ic, label, val) => '<div class="mg-drow">' + '<span class="mg-dic">' + ic + '</span><span class="mg-dlab">' + label + '</span><span class="mg-dval">' + esc(val || '—') + '</span></div>';
     const isMainNow = isOwner() && !BASE.length && ME.id === primaryOwnerEmail;
     const canEdit = isMainNow && !(isOwnerK && id === ME.id);
     const editing = !!window.MG_EDIT && canEdit;
+    const editBtn = canEdit ? '<button class="mg-dedit-btn" data-mg="' + (editing ? 'editcancel' : 'edit') + '" aria-label="সম্পাদনা">' + (editing ? 'বাতিল' : '✎') + '</button>' : '';
     const inp = (idv, val, ph) => '<input id="' + idv + '" class="mg-dedit" value="' + esc(val || '') + '" placeholder="' + esc(ph || '') + '">';
     const farmEdit = editing ? (() => { const ids = window.MG_PICK && window.MG_PICK.edit ? window.MG_PICK.edit : []; const names = (FARMS || []).filter(x => ids.includes(x.id)).map(x => x.name || 'খামার'); return '<button class="mg-dedit mg-dfarm" data-mg="editfarms">' + (names.length ? esc(names.join(', ')) : '-- খামার নির্বাচন করুন --') + ' ›</button>'; })() : '';
     const nameRow = editing ? '<div class="mg-drow"><span class="mg-dic">' + rowIc.person + '</span><span class="mg-dlab">নাম:</span><span class="mg-dval">' + inp('ed-name', name, 'নাম') + '</span></div>' : detRow(rowIc.person, 'নাম:', name);
@@ -920,9 +922,9 @@ const mgBody = () => {
   if (view === 'detail') return detailPage();
   if (view === 'addowner') {
     return '<div class="mg-page">' + header('hdr_owner_icon', 'নতুন মালিক যুক্ত করুন') + '<div class="mg-avwrap">' + pic(window.MG_PHOTO.owner, 'form_owner_avatar', 'mg-big mg-formav') + camBtn('owner') + '</div>'
-      + '<div class="mg-frow">' + img('icon_person', 'mg-fi') + '<label>মালিকের নাম *<input id="new-owner-name" placeholder="মালিকের নাম লিখুন"></label></div>'
-      + '<div class="mg-frow">' + img('icon_mail', 'mg-fi') + '<label>ইমেইল ঠিকানা *<input type="email" id="new-owner-email" placeholder="example@gmail.com"></label></div>'
-      + '<div class="mg-frow">' + img('icon_phone', 'mg-fi') + '<label>মোবাইল নম্বর<input id="new-owner-phone" inputmode="tel" placeholder="01XXXXXXXXX"></label></div>'
+      + '<div class="mg-frow">' + img('icon_person', 'mg-fi') + '<label>মালিকের নাম *<input id="new-owner-name" value="' + esc(fv('new-owner-name')) + '" placeholder="মালিকের নাম লিখুন"></label></div>'
+      + '<div class="mg-frow">' + img('icon_mail', 'mg-fi') + '<label>ইমেইল ঠিকানা *<input type="email" id="new-owner-email" value="' + esc(fv('new-owner-email')) + '" placeholder="example@gmail.com"></label></div>'
+      + '<div class="mg-frow">' + img('icon_phone', 'mg-fi') + '<label>মোবাইল নম্বর<input id="new-owner-phone" value="' + esc(fv('new-owner-phone')) + '" inputmode="tel" placeholder="01XXXXXXXXX"></label></div>'
       + '<div class="mg-frow">' + img('icon_crown_box', 'mg-fi') + '<div class="mg-fwrap"><div class="mg-flab">মালিকের ধরন</div><div class="mg-type">✔ সম্পূর্ণ মালিক</div></div></div>'
       + '<div class="mg-frow mg-frow-top">' + img('icon_barn', 'mg-fi') + '<div class="mg-fwrap"><div class="mg-flab">খামার নির্বাচন করুন *</div>' + farmPick('tf-partner') + '</div></div>'
       + '<button class="mg-add" data-a="addowner">' + img('hdr_owner_icon', 'mg-addic') + '<span>মালিক যুক্ত করুন</span></button>'
@@ -930,9 +932,9 @@ const mgBody = () => {
   }
   if (view === 'addstaff') {
     return '<div class="mg-page">' + header('hdr_staff_icon', 'নতুন স্টাফ যোগ করুন') + '<div class="mg-avwrap">' + pic(window.MG_PHOTO.staff, 'form_staff_avatar', 'mg-big mg-formav') + camBtn('staff') + '</div>'
-      + '<div class="mg-frow">' + img('icon_person', 'mg-fi') + '<label>স্টাফের নাম *<input id="new-staff-name" placeholder="স্টাফের নাম লিখুন"></label></div>'
-      + '<div class="mg-frow">' + img('icon_phone', 'mg-fi') + '<label>মোবাইল নম্বর *<input id="new-staff-phone" inputmode="tel" placeholder="01XXXXXXXXX"></label></div>'
-      + '<div class="mg-frow">' + img('icon_lock', 'mg-fi') + '<label>লগইন পিন *<input id="new-staff-pin" placeholder="কমপক্ষে ৬ সংখ্যার পিন দিন"></label></div>'
+      + '<div class="mg-frow">' + img('icon_person', 'mg-fi') + '<label>স্টাফের নাম *<input id="new-staff-name" value="' + esc(fv('new-staff-name')) + '" placeholder="স্টাফের নাম লিখুন"></label></div>'
+      + '<div class="mg-frow">' + img('icon_phone', 'mg-fi') + '<label>মোবাইল নম্বর *<input id="new-staff-phone" value="' + esc(fv('new-staff-phone')) + '" inputmode="tel" placeholder="01XXXXXXXXX"></label></div>'
+      + '<div class="mg-frow">' + img('icon_lock', 'mg-fi') + '<label>লগইন পিন *<input id="new-staff-pin" value="' + esc(fv('new-staff-pin')) + '" placeholder="কমপক্ষে ৬ সংখ্যার পিন দিন"></label></div>'
       + '<div class="mg-frow mg-frow-top">' + img('icon_barn', 'mg-fi') + '<div class="mg-fwrap"><div class="mg-flab">খামার নির্বাচন করুন *</div>' + farmPick('tf-staff') + '</div></div>'
       + '<button class="mg-add" data-a="addstaff">' + img('hdr_staff_icon', 'mg-addic') + '<span>স্টাফ যুক্ত করুন</span></button>'
       + info('স্টাফ যোগ করার পর তিনি আপনার খামারের কার্যক্রম পরিচালনা করতে পারবেন।') + '</div>';
@@ -978,6 +980,8 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-t="team"]');
   if (!b) return;
   window.MG_TAB = 'owner'; window.MG_VIEW = 'list'; window.MG_MENU = '';
+  window.MG_ROOT = true; window.MG_HIST = [];
+  try { history.pushState({ mgroot: 1 }, ''); } catch (err) {}
 }, true);
 document.addEventListener('change', (e) => {
   const f = e.target && e.target.files && e.target.files[0];
@@ -985,26 +989,43 @@ document.addEventListener('change', (e) => {
   if (!f || !k) return;
   resizeImage(f, 160).then(url => { window.MG_PHOTO = Object.assign({ owner: '', staff: '' }, window.MG_PHOTO, { [k]: url }); if (window.mgRender) window.mgRender(); }).catch(() => {});
 });
+document.addEventListener('input', (e) => { const id = e.target && e.target.id; if (id && /^new-(owner|staff)-/.test(id)) { window.MG_FORM = Object.assign({}, window.MG_FORM, { [id]: e.target.value }); } });
+const mgSnap = () => ({ MG_VIEW: window.MG_VIEW, MG_TAB: window.MG_TAB, MG_DETAIL: window.MG_DETAIL, MG_PREV: window.MG_PREV, MG_FCLS: window.MG_FCLS, MG_MENU: window.MG_MENU, MG_EDIT: window.MG_EDIT });
+const mgRestore = (snap) => { Object.keys(snap).forEach(k => { window[k] = snap[k]; }); if (window.mgRender) window.mgRender(); };
+const mgGo = (patch) => {
+  if (window.MG_ROOT) { window.MG_HIST = window.MG_HIST || []; window.MG_HIST.push(mgSnap()); try { history.pushState({ mg: 1 }, ''); } catch (err) {} }
+  Object.keys(patch).forEach(k => { window[k] = patch[k]; });
+  if (window.mgRender) window.mgRender();
+};
+const mgBackStep = () => {
+  if (window.MG_ROOT) { try { history.back(); } catch (err) {} return; }
+  if (window.appGo) window.appGo('profile');
+};
+window.addEventListener('popstate', () => {
+  if (!window.MG_ROOT) return;
+  if (!document.querySelector('.mg-page')) { window.MG_ROOT = false; window.MG_HIST = []; return; }
+  if (window.MG_HIST && window.MG_HIST.length) { mgRestore(window.MG_HIST.pop()); return; }
+  window.MG_ROOT = false;
+  if (window.appGo) window.appGo('profile');
+});
 document.addEventListener('click', (e) => {
   const t = e.target.closest && e.target.closest('[data-mg]');
   if (!t) return;
   const k = t.dataset.mg;
-  if (k === 'farmpage') { window.MG_PREV = window.MG_VIEW || 'addowner'; window.MG_FCLS = t.dataset.cls; window.MG_VIEW = 'farms'; if (window.mgRender) window.mgRender(); return; }
-  if (k === 'detail') { window.MG_DETAIL = { k: t.dataset.k, i: t.dataset.i }; window.MG_PREV = window.MG_VIEW || 'list'; window.MG_VIEW = 'detail'; if (window.mgRender) window.mgRender(); return; }
+  if (k === 'home') { if (window.appGo) window.appGo('dash'); return; }
+  if (k === 'back') { mgBackStep(); return; }
+  if (k === 'dd') { const l = t.parentElement && t.parentElement.querySelector('.mg-ddl'); if (l) { const open = l.style.display === 'none'; l.style.display = open ? 'block' : 'none'; const c = t.querySelector('.mg-chev'); if (c) c.textContent = open ? '▴' : '▾'; } return; }
+  if (k === 'tab') { mgGo({ MG_TAB: t.dataset.tb, MG_VIEW: 'list', MG_MENU: '' }); return; }
+  if (k === 'view') { const v = t.dataset.v; window.MG_FORM = {}; window.MG_PICK = window.MG_PICK || {}; window.MG_PICK[v === 'addstaff' ? 'tf-staff' : 'tf-partner'] = []; if (window.MG_PHOTO) window.MG_PHOTO[v === 'addstaff' ? 'staff' : 'owner'] = ''; mgGo({ MG_VIEW: v, MG_MENU: '' }); return; }
+  if (k === 'menu') { window.MG_MENU = window.MG_MENU === t.dataset.i ? '' : t.dataset.i; if (window.mgRender) window.mgRender(); return; }
+  if (k === 'detail') { mgGo({ MG_DETAIL: { k: t.dataset.k, i: t.dataset.i }, MG_PREV: window.MG_VIEW || 'list', MG_VIEW: 'detail', MG_EDIT: false }); return; }
   if (k === 'edit') { if (!(isOwner() && !BASE.length && ME.id === primaryOwnerEmail)) return; const d = window.MG_DETAIL || {}; const row = d.k === 'owner' ? (TEAM.ownerList || []).find(x => x.email === d.i) : (TEAM.staff || []).find(x => x.phone === d.i); window.MG_PICK = window.MG_PICK || {}; window.MG_PICK.edit = ((row && row.farms) || []).slice(); window.MG_EDIT = true; if (window.mgRender) window.mgRender(); return; }
   if (k === 'editcancel') { window.MG_EDIT = false; if (window.mgRender) window.mgRender(); return; }
-  if (k === 'editfarms') { window.MG_PREV = 'detail'; window.MG_FCLS = 'edit'; window.MG_VIEW = 'farms'; if (window.mgRender) window.mgRender(); return; }
-  if (k === 'savedetail') { saveDetail(); return; }
-  if (k === 'farmdone') { window.MG_VIEW = window.MG_PREV || 'addowner'; if (window.mgRender) window.mgRender(); return; }
+  if (k === 'editfarms') { mgGo({ MG_PREV: 'detail', MG_FCLS: 'edit', MG_VIEW: 'farms' }); return; }
+  if (k === 'farmpage') { mgGo({ MG_PREV: window.MG_VIEW || 'addowner', MG_FCLS: t.dataset.cls, MG_VIEW: 'farms' }); return; }
+  if (k === 'farmdone') { mgBackStep(); return; }
   if (k === 'pick') { const c = t.dataset.cls, id = t.dataset.id; const arr = (window.MG_PICK[c] || []).slice(); const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else arr.push(id); window.MG_PICK[c] = arr; if (window.mgRender) window.mgRender(); return; }
-  if (k === 'dd') { const l = t.parentElement && t.parentElement.querySelector('.mg-ddl'); if (l) { const open = l.style.display === 'none'; l.style.display = open ? 'block' : 'none'; const c = t.querySelector('.mg-chev'); if (c) c.textContent = open ? '▴' : '▾'; } return; }
-  if (k === 'home') { if (window.appGo) window.appGo('dash'); return; }
-  if (k === 'back') { if (window.MG_VIEW === 'detail') { window.MG_VIEW = 'list'; if (window.mgRender) window.mgRender(); return; } if (window.MG_VIEW === 'farms') { window.MG_VIEW = window.MG_PREV || 'addowner'; if (window.mgRender) window.mgRender(); } else if (window.MG_VIEW && window.MG_VIEW !== 'list') { window.MG_VIEW = 'list'; window.MG_MENU = ''; if (window.mgRender) window.mgRender(); } else if (window.appGo) { window.appGo('profile'); } return; }
-  if (k === 'tab') { window.MG_TAB = t.dataset.t; window.MG_VIEW = 'list'; window.MG_MENU = ''; }
-  else if (k === 'view') { window.MG_VIEW = t.dataset.v; window.MG_MENU = ''; if (window.MG_PHOTO) window.MG_PHOTO[t.dataset.v === 'addstaff' ? 'staff' : 'owner'] = ''; window.MG_PICK = window.MG_PICK || {}; window.MG_PICK[t.dataset.v === 'addstaff' ? 'tf-staff' : 'tf-partner'] = []; }
-  else if (k === 'menu') { window.MG_MENU = window.MG_MENU === t.dataset.i ? '' : t.dataset.i; }
-  else return;
-  if (window.mgRender) window.mgRender();
+  if (k === 'savedetail') { saveDetail(); return; }
 });
 const farmChecks = (cls) => FARMS.length
             ? '<div class="mu" style="margin-top:6px">খামার বাছুন:</div>' + FARMS.map(x => '<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" class="' + cls + '" value="' + esc(x.id) + '"> ' + esc(x.name || 'খামার') + '</label>').join('')
