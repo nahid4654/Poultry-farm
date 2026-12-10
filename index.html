@@ -2848,7 +2848,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                 if (!isOwner()) return onlyOwner();
                 const o = (TEAM.ownerList || []).map(x => x.email).map(e => { const ob = (TEAM.ownerList || []).find(z => z.email === e) || {}; return '<div class="row"><div style="word-break:break-all"><b>' + esc(e === ME.id ? ME.name : (ob.name || e.split('@')[0])) + '</b><div class="mu">' + esc(e) + '</div></div><div>' + ((e === primaryOwnerEmail.toLowerCase() || e === ME.id) ? '<span class="tag">' + (e === ME.id ? 'আপনি' : 'প্রধান') + '</span>' : '<button class="s d" data-a="delowner" data-i="' + esc(e) + '">সরান</button>') + '</div></div>'; }).join('');
                 const s = TEAM.staff.map(x => '<div class="row"><div>' + esc(x.name) + '<div class="mu">' + esc(x.phone) + '</div></div><div><button class="s d" data-a="delstaff" data-i="' + esc(x.phone) + '">সরান</button></div></div>').join('');
-                return mgBody();
+                try { return mgBody(); } catch (err) { return '<div class="mu" style="padding:12px;color:#b91c1c;font-weight:700">পাতা দেখাতে সমস্যা: ' + esc(String((err && err.message) || err)) + '</div>'; }
             }
         };
 
