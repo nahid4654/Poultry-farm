@@ -1,8 +1,8 @@
 // Farm Manager Pro - service worker (অফলাইন সাপোর্ট)
 // কোনো ফাইল বদলালে VERSION বাড়াবেন, তাহলে ফোনে নতুন ফাইল নেবে
-const VERSION = 'farm-v10';
+const VERSION = 'farm-v11';
 const SHELL = [
-  './', './index.html', './broiler.html', './cow.html', './fish.html',
+  './', './index.html', './layer.html', './broiler.html', './cow.html', './fish.html',
   './farms.js', './ads.js', './manifest.json', './icon-192.png', './icon-512.png'
 ];
 // এই CDN গুলো ক্যাশ হবে; Firestore/Auth-এর অনুরোধে হাত দেওয়া হবে না
