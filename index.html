@@ -709,7 +709,7 @@
             btn.disabled = true;
             btn.innerHTML = '<span>যাচাই করা হচ্ছে...</span>';
             try {
-                markFreshLogin(); await signInWithEmailAndPassword(auth, phone + STAFF_DOMAIN, pin);
+                markFreshLogin(); { let okS = false; for (const sfx of ['', '+2', '+3', '+4', '+5']) { try { await signInWithEmailAndPassword(auth, phone + sfx + STAFF_DOMAIN, pin); okS = true; break; } catch (e) { if (sfx === '+5') throw e; } } if (!okS) throw new Error('login'); }
             } catch (error) {
                 showToast("মোবাইল নম্বর অথবা পাসওয়ার্ড ভুল হয়েছে!", "error");
             } finally {
@@ -741,7 +741,7 @@
         async function resolveAccess(user) {
             const email = (user.email || "").toLowerCase();
             if (email.endsWith(STAFF_DOMAIN)) {
-                const phone = email.replace(STAFF_DOMAIN, "");
+                const phone = email.replace(STAFF_DOMAIN, "").split("+")[0];
                 let name = "স্টাফ", ok = false, ownerUid = "", netErr = false, farmsOf = [];
                 try {
                     const s = await withTO(getDoc(doc(db, "staff", phone)));
@@ -1560,7 +1560,7 @@ const farmChecks = (cls) => FARMS.length
         const fcol = (k) => colx('farms', CUR, k);
 window.calData = () => RAW;
 window.mgRender = () => render(true);
-window.showToast = (m, t) => showToast(m, t);
+
 window.calFarmName = () => { const f = FARMS.find(x => x.id === CUR); return f ? f.name : ''; };
 window.appGo = (t) => { const ov = document.getElementById('farm-view'); if (ov) ov.remove(); const pp = document.getElementById('farm-profile-panel'); if (pp) pp.remove(); if (!ME.role) return; tab = t; if (t === 'team' || t === 'admin') loadTeam(); if (t === 'feedback') loadFb(); render(false); };
 window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'daynote', d, text, ...stamp() });
@@ -3624,7 +3624,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                         // আলাদা অ্যাপ দিয়ে স্টাফ অ্যাকাউন্ট খোলা হয়, যাতে মালিক লগআউট না হয়
                         const secApp = initializeApp(firebaseConfig, "secondary-" + Date.now());
                         const secAuth = getAuth(secApp);
-                        await createUserWithEmailAndPassword(secAuth, phone + STAFF_DOMAIN, pin);
+                        { let made = false; for (const sfx of ['', '+2', '+3', '+4', '+5']) { try { await createUserWithEmailAndPassword(secAuth, phone + sfx + STAFF_DOMAIN, pin); made = true; break; } catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; } } if (!made) throw new Error('এই নম্বরে নতুন অ্যাকাউন্ট খোলা যাচ্ছে না'); }
                         await signOut(secAuth);
                     } catch (error) {
                         if (error.code !== 'auth/email-already-in-use') throw error;
