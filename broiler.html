@@ -347,7 +347,7 @@ const NOTE_SVG = '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><d
 // ---------- ডেটা (এই ব্রাউজারে সংরক্ষিত) ----------
 const KEY = 'broilerFarm.v1';
 const empty = () => ({
-  batches: [], weights: [], feed: [], health: [], mortality: [], sales: [], expenses: [], notes: [],
+  batches: [], weights: [], feed: [], health: [], mortality: [], sales: [], expenses: [], notes: [], aiChat: [],
   settings: { targetKgPerBird: 2.2 },
 });
 let db = empty();
@@ -1131,7 +1131,7 @@ document.addEventListener('click', (e) => {
     return render();
   }
   if (e.target.closest('[data-action="print"]')) return window.print();
-  if (e.target.closest('.ai-banner')) return showToast('AI সহকারী শীঘ্রই আসছে');
+  if (e.target.closest('.ai-banner')) return window.openAiModal && window.openAiModal();
 });
 
 document.addEventListener('submit', (e) => {
@@ -1165,11 +1165,11 @@ document.addEventListener('change', (e) => {
 
 render();
 
-// AI ব্যানারে ক্লিক করলে এখন শীঘ্রই আসছে বার্তা (AI পরে যুক্ত হবে)
+// AI ব্যানারে ক্লিক করলে এই খামারের আলাদা AI চ্যাট মডাল খুলবে
 document.addEventListener('click', (e) => {
   if (e.target && e.target.closest && e.target.closest('.ai-banner')) {
     e.preventDefault(); e.stopPropagation();
-    if (typeof showToast === 'function') showToast('শীঘ্রই আসছে');
+    if (typeof window.openAiModal === 'function') window.openAiModal();
   }
 }, true);
     /* উপরের বার: মূল অ্যাপ থেকে তথ্য নেয়, বোতামের কাজ মূল অ্যাপে পাঠায় */
@@ -1205,5 +1205,172 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => { if (e.target && e.target.id === 'home-batch') { HOME_BATCH = e.target.value; render(); } });
 </script>
+
+<!-- AI সহকারী চ্যাট মডাল (প্রতিটি খামারের আলাদা হিসাব) -->
+<style>
+  .ai-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:none;align-items:flex-end;justify-content:center;padding:12px}
+  .ai-modal-bg.open{display:flex}
+  .ai-modal{background:#fff;width:100%;max-width:520px;max-height:85vh;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .ai-m-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:linear-gradient(135deg,#17402a,#2d6a3e);color:#fff}
+  .ai-m-head b{font-size:1.05em}
+  .ai-m-acts{display:flex;gap:8px;align-items:center}
+  .ai-m-acts button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:.85em}
+  .ai-m-body{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f8faf9}
+  .ai-msg{padding:10px 12px;border-radius:12px;font-size:.94em;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  .ai-msg.q{background:#dcfce7;color:#14532d;align-self:flex-end;max-width:85%;font-weight:600}
+  .ai-msg.a{background:#fff;border:1px solid #e2e8f0;color:#1e293b;align-self:flex-start;max-width:92%}
+  .ai-m-foot{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #e2e8f0;background:#fff}
+  .ai-m-foot input{flex:1;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:.95em}
+  .ai-m-foot button{background:#1f7a43;color:#fff;border:0;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer}
+</style>
+<div class="ai-modal-bg" id="ai-modal-bg">
+  <div class="ai-modal" role="dialog" aria-label="AI সহকারী">
+    <div class="ai-m-head">
+      <div><b id="ai-m-title">AI সহকারী</b><div style="font-size:.78em;opacity:.85">শুধুমাত্র এই খামারের আলাদা হিসাব</div></div>
+      <div class="ai-m-acts">
+        <button type="button" id="ai-m-clear">মুছুন</button>
+        <button type="button" id="ai-m-close">✕</button>
+      </div>
+    </div>
+    <div class="ai-m-body" id="ai-m-body"></div>
+    <form class="ai-m-foot" id="ai-m-form">
+      <input type="text" id="ai-m-input" placeholder="এই খামারের হিসাব নিয়ে প্রশ্ন লিখুন..." required>
+      <button type="submit" id="ai-m-send">পাঠান</button>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+  const FT = typeof FARM_FT !== 'undefined' ? FARM_FT : 'farm';
+  const TITLE_MAP = { broiler: 'ব্রয়লার খামার AI', cow: 'গরুর খামার AI', fish: 'মাছের খামার AI' };
+  const pendingAI = {};
+
+  function buildFarmAiSummary() {
+    try {
+      const t = typeof totals === 'function' ? totals() : {};
+      if (FT === 'broiler') {
+        return [
+          `খামার: ব্রয়লার মুরগি`,
+          `মোট জীবিত মুরগি: ${t.live || 0}টি, আজকের মৃত্যু: ${t.deadToday || 0}টি`,
+          `খাবার মজুত: ${t.feedStock || 0} কেজি (মোট কেনা: ${t.feedIn || 0} কেজি, খরচ: ${t.feedCost || 0} টাকা)`,
+          `মোট বিক্রয়: ${t.totalSales || 0} টাকা, মোট খরচ: ${t.totalExp || 0} টাকা, নিট লাভ/লোকসান: ${t.profit || 0} টাকা`,
+          `ব্যাচ সংখ্যা: ${(db.batches || []).length}টি`,
+          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+        ].join('\n');
+      }
+      if (FT === 'cow') {
+        return [
+          `খামার: গরু ও দুধের খামার`,
+          `মোট গরু: ${(db.cows || []).length}টি`,
+          `হিসাব সারাংশ: ${JSON.stringify(t)}`,
+          `খাবার রেকর্ড: ${(db.feed || []).length}টি, দুধ রেকর্ড: ${(db.milk || []).length}টি, বিক্রয়: ${(db.sales || []).length}টি, খরচ: ${(db.expenses || []).length}টি`,
+          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+        ].join('\n');
+      }
+      if (FT === 'fish') {
+        return [
+          `খামার: মাছের খামার`,
+          `পুকুর সংখ্যা: ${(db.ponds || []).length}টি`,
+          `হিসাব সারাংশ: ${JSON.stringify(t)}`,
+          `মজুত রেকর্ড: ${(db.stocks || []).length}টি, খাবার রেকর্ড: ${(db.feed || []).length}টি, বিক্রয়: ${(db.sales || []).length}টি, খরচ: ${(db.expenses || []).length}টি`,
+          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+        ].join('\n');
+      }
+      return JSON.stringify(t);
+    } catch (e) {
+      return 'খামারের সাধারণ হিসাব';
+    }
+  }
+
+  function renderAiChat() {
+    const body = document.getElementById('ai-m-body');
+    const title = document.getElementById('ai-m-title');
+    if (!body) return;
+    if (title) title.textContent = TITLE_MAP[FT] || 'AI সহকারী';
+    const list = Array.isArray(db.aiChat) ? db.aiChat : [];
+    if (!list.length) {
+      body.innerHTML = '<div class="ai-msg a">স্বাগতম! আপনার এই খামারের মোট খরচ, লাভ-লোকসান বা ব্যবস্থাপনা নিয়ে যেকোনো প্রশ্ন করুন।</div>';
+      return;
+    }
+    body.innerHTML = list.map(m =>
+      `<div class="ai-msg q">${esc(m.q)}</div><div class="ai-msg a">${esc(m.a)}</div>`
+    ).join('');
+    body.scrollTop = body.scrollHeight;
+  }
+
+  window.openAiModal = function() {
+    if (!Array.isArray(db.aiChat)) db.aiChat = [];
+    renderAiChat();
+    document.getElementById('ai-modal-bg').classList.add('open');
+    setTimeout(() => document.getElementById('ai-m-input')?.focus(), 100);
+  };
+
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.type !== 'ai_reply' || !pendingAI[d.id]) return;
+    const { resolve } = pendingAI[d.id];
+    delete pendingAI[d.id];
+    resolve(d);
+  });
+
+  document.getElementById('ai-m-close')?.addEventListener('click', () => {
+    document.getElementById('ai-modal-bg').classList.remove('open');
+  });
+  document.getElementById('ai-modal-bg')?.addEventListener('click', (e) => {
+    if (e.target.id === 'ai-modal-bg') e.target.classList.remove('open');
+  });
+  document.getElementById('ai-m-clear')?.addEventListener('click', () => {
+    if (!confirm('এই খামারের AI চ্যাট ইতিহাস মুছে ফেলবেন?')) return;
+    db.aiChat = [];
+    if (typeof save === 'function') save();
+    renderAiChat();
+  });
+
+  document.getElementById('ai-m-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('ai-m-input');
+    const btn = document.getElementById('ai-m-send');
+    const q = inp.value.trim();
+    if (!q) return;
+    inp.value = '';
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    if (!Array.isArray(db.aiChat)) db.aiChat = [];
+    db.aiChat.push({ q, a: 'উত্তর তৈরি হচ্ছে...', ts: Date.now() });
+    renderAiChat();
+
+    const id = 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const reply = await new Promise((resolve) => {
+      pendingAI[id] = { resolve };
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'ai_ask',
+          ft: FT,
+          title: TITLE_MAP[FT] || FT,
+          id,
+          question: q,
+          summary: buildFarmAiSummary()
+        }, '*');
+        setTimeout(() => {
+          if (pendingAI[id]) {
+            delete pendingAI[id];
+            resolve({ error: 'সময় শেষ হয়েছে বা ইন্টারনেট সংযোগ নেই।' });
+          }
+        }, 25000);
+      } else {
+        resolve({ error: 'মূল অ্যাপের (index.html) ভেতর থেকে খুললে AI কাজ করবে।' });
+      }
+    });
+
+    db.aiChat[db.aiChat.length - 1].a = reply.answer || ('ত্রুটি: ' + (reply.error || 'উত্তর পাওয়া যায়নি'));
+    if (typeof save === 'function') save();
+    renderAiChat();
+    btn.disabled = false;
+    btn.textContent = 'পাঠান';
+  });
+})();
+</script>
+
 </body>
 </html>

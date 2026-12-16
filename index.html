@@ -498,20 +498,13 @@
 
     <div id="ad-banner" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#f1f5f9;border-top:1px solid #cbd5e1;align-items:center;justify-content:center;min-height:50px;font-size:13px;color:#64748b;padding-bottom:env(safe-area-inset-bottom,0px)">বিজ্ঞাপন</div>
 <script src="ads.js"></script>
-<script>
-// কানেক্টর (আগেভাগে): আগে লগইন থাকলে লগইন পাতা না দেখিয়ে সরাসরি লেয়ারে যাবে
-(function () {
-  var here = (location.pathname.split('/').pop() || 'index.html');
-  if (here === 'index.html') {
-    if (localStorage.getItem('farmSession') && !sessionStorage.getItem('bounced')) { location.replace('layer.html'); }
-    else { sessionStorage.removeItem('bounced'); }
-  }
-})();
-</script>
 <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { initializeFirestore, waitForPendingWrites, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+        import { initializeFirestore, waitForPendingWrites, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+        import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
+        // App Check চালু করতে চাইলে নিচের লাইনটি আনকমেন্ট করে Firebase Console -> App Check থেকে পাওয়া Site Key বসান:
+        import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCyHoQMsDGRKPRl0XXqHv6OtaDfejNiHdo",
@@ -526,6 +519,44 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+        // App Check সেটআপ (Firebase Console -> App Check -> reCAPTCHA Enterprise Site Key পেলে নিচের ২ লাইন আনকমেন্ট করুন):
+        initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
+        const ai = getAI(app, { backend: new GoogleAIBackend() });
+        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.8-flash" });
+
+        function buildLayerSummary(f) {
+            if (!f) return "কোনো খামার ডেটা নেই।";
+            const own = typeof isOwner === "function" ? isOwner() : true;
+            const ym = typeof today === "function" ? today().slice(0, 7) : new Date().toISOString().slice(0, 7);
+            const r = typeof rep === "function" ? rep(f, ym) : { cost: 0, inc: 0, due: 0, net: 0, eggs: 0 };
+            const batches = (f.batches || []).map(b => `${b.name || "ব্যাচ"} (শুরু: ${b.chicks || b.count || 0}টি, তারিখ: ${b.d || ""})`).slice(-8);
+            const memos = (f.memos || []).slice(-5).map(m => `[${m.d || ""}] ${m.text || ""}`);
+            const lines = [
+                `খামারের ধরন: লেয়ার মুরগি (${f.name || "প্রধান খামার"})`,
+                `ব্যাচ তালিকা: ${batches.length ? batches.join("; ") : "নেই"}`,
+                `চলতি মাসে ডিম উৎপাদন: ${r.eggs || 0}টি`,
+            ];
+            if (own) {
+                lines.push(`চলতি মাসে মোট খরচ: ${r.cost || 0} টাকা, বিক্রয় আয়: ${r.inc || 0} টাকা, বকেয়া: ${r.due || 0} টাকা, নিট লাভ/লোকসান: ${r.net || 0} টাকা`);
+            }
+            if (memos.length) lines.push(`সাম্প্রতিক নোট: ${memos.join(" | ")}`);
+            return lines.join("\n");
+        }
+
+        async function askGeminiForFarm(ft, title, summary, question) {
+            const prompt = `তুমি "${title}" (ধরন: ${ft}) এর একজন দক্ষ বাংলা এআই খামার সহকারী।
+নিচে শুধুমাত্র এই খামারের আলাদা হিসাব ও তথ্য দেওয়া হলো—অন্য কোনো খামারের হিসাব এর সাথে মেশাবে না:
+---
+${summary}
+---
+ব্যবহারকারীর প্রশ্ন: ${question}
+
+নির্দেশনা:
+- উপরের হিসাব ও তথ্য অনুযায়ী সহজ, সংক্ষিপ্ত ও নির্ভুল বাংলায় উত্তর দাও।
+- প্রয়োজনীয় সংখ্যা ও হিসাব স্পষ্টভাবে দেখাও। যদি তথ্যে উত্তর না থাকে, তবে তা স্পষ্টভাবে জানাও এবং সাধারণ খামার ব্যবস্থাপনা পরামর্শ দাও।`;
+            const res = await geminiModel.generateContent(prompt);
+            return res.response.text();
+        }
 
         const primaryOwnerEmail = "hasannahidgmeil@gmail.com";
         const STAFF_DOMAIN = "@staff.poultryfarm.app";
@@ -709,7 +740,7 @@
             btn.disabled = true;
             btn.innerHTML = '<span>যাচাই করা হচ্ছে...</span>';
             try {
-                markFreshLogin(); { let okS = false; for (const sfx of ['', '+2', '+3', '+4', '+5']) { try { await signInWithEmailAndPassword(auth, phone + sfx + STAFF_DOMAIN, pin); okS = true; break; } catch (e) { if (sfx === '+5') throw e; } } if (!okS) throw new Error('login'); }
+                markFreshLogin(); await signInWithEmailAndPassword(auth, phone + STAFF_DOMAIN, pin);
             } catch (error) {
                 showToast("মোবাইল নম্বর অথবা পাসওয়ার্ড ভুল হয়েছে!", "error");
             } finally {
@@ -741,7 +772,7 @@
         async function resolveAccess(user) {
             const email = (user.email || "").toLowerCase();
             if (email.endsWith(STAFF_DOMAIN)) {
-                const phone = email.replace(STAFF_DOMAIN, "").split("+")[0];
+                const phone = email.replace(STAFF_DOMAIN, "");
                 let name = "স্টাফ", ok = false, ownerUid = "", netErr = false, farmsOf = [];
                 try {
                     const s = await withTO(getDoc(doc(db, "staff", phone)));
@@ -991,6 +1022,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   window.MG_TAB = 'owner'; window.MG_VIEW = 'list'; window.MG_MENU = '';
   window.MG_ROOT = true; window.MG_HIST = [];
+  try { history.pushState({ mgroot: 1 }, ''); } catch (err) {}
 }, true);
 document.addEventListener('change', (e) => {
   const f = e.target && e.target.files && e.target.files[0];
@@ -999,32 +1031,24 @@ document.addEventListener('change', (e) => {
   resizeImage(f, 160).then(url => { window.MG_PHOTO = Object.assign({ owner: '', staff: '' }, window.MG_PHOTO, { [k]: url }); if (window.mgRender) window.mgRender(); }).catch(() => {});
 });
 document.addEventListener('input', (e) => { const id = e.target && e.target.id; if (id && /^new-(owner|staff)-/.test(id)) { window.MG_FORM = Object.assign({}, window.MG_FORM, { [id]: e.target.value }); } });
-window.__navStack = window.__navStack || [];
-window.__navIgnore = false;
-window.__exitUntil = 0;
-window.navPush = (undo) => { window.__navStack.push(undo); try { history.pushState({ nav: window.__navStack.length }, ''); } catch (err) {} };
-window.addEventListener('popstate', () => {
-  if (window.__navIgnore) return;
-  const top = window.__navStack.pop();
-  if (top) { window.__navIgnore = true; try { top(); } finally { window.__navIgnore = false; } return; }
-  if (Date.now() < window.__exitUntil) return;
-  window.__exitUntil = Date.now() + 2000;
-  try { history.pushState({ root: 1 }, ''); } catch (err) {}
-  if (window.showToast) window.showToast('আবার ব্যাক চাপলে অ্যাপ বন্ধ হবে');
-});
 const mgSnap = () => ({ MG_VIEW: window.MG_VIEW, MG_TAB: window.MG_TAB, MG_DETAIL: window.MG_DETAIL, MG_PREV: window.MG_PREV, MG_FCLS: window.MG_FCLS, MG_MENU: window.MG_MENU, MG_EDIT: window.MG_EDIT });
 const mgRestore = (snap) => { Object.keys(snap).forEach(k => { window[k] = snap[k]; }); if (window.mgRender) window.mgRender(); };
 const mgGo = (patch) => {
-  const before = mgSnap();
-  window.navPush(() => { mgRestore(before); });
+  if (window.MG_ROOT) { window.MG_HIST = window.MG_HIST || []; window.MG_HIST.push(mgSnap()); try { history.pushState({ mg: 1 }, ''); } catch (err) {} }
   Object.keys(patch).forEach(k => { window[k] = patch[k]; });
   if (window.mgRender) window.mgRender();
 };
 const mgBackStep = () => {
-  if (window.__navStack && window.__navStack.length) { try { history.back(); } catch (err) {} return; }
-  if (window.MG_VIEW && window.MG_VIEW !== 'list') { window.MG_VIEW = 'list'; window.MG_MENU = ''; if (window.mgRender) window.mgRender(); return; }
+  if (window.MG_ROOT) { try { history.back(); } catch (err) {} return; }
   if (window.appGo) window.appGo('profile');
 };
+window.addEventListener('popstate', () => {
+  if (!window.MG_ROOT) return;
+  if (!document.querySelector('.mg-page')) { window.MG_ROOT = false; window.MG_HIST = []; return; }
+  if (window.MG_HIST && window.MG_HIST.length) { mgRestore(window.MG_HIST.pop()); return; }
+  window.MG_ROOT = false;
+  if (window.appGo) window.appGo('profile');
+});
 document.addEventListener('click', (e) => {
   const t = e.target.closest && e.target.closest('[data-mg]');
   if (!t) return;
@@ -1110,6 +1134,15 @@ const farmChecks = (cls) => FARMS.length
             if (!d || typeof d !== 'object' || !['fish', 'broiler', 'cow'].includes(d.ft)) return;
             const frame = document.getElementById('farm-frame');
             if (!frame || !frame.contentWindow || frame.contentWindow !== e.source) return;
+            if (d.type === 'ai_ask') {
+                try {
+                    const ans = await askGeminiForFarm(d.ft, d.title || d.ft, d.summary || '', d.question || '');
+                    frame.contentWindow.postMessage({ type: 'ai_reply', id: d.id, answer: ans }, '*');
+                } catch (err) {
+                    frame.contentWindow.postMessage({ type: 'ai_reply', id: d.id, error: err?.message || 'AI উত্তর আনতে সমস্যা হয়েছে।' }, '*');
+                }
+                return;
+            }
             const ref = docx('farmtypes', d.key || d.ft);
             if (d.type === 'farmready') {
                 try {
@@ -1305,15 +1338,14 @@ const farmChecks = (cls) => FARMS.length
         });
         const FILE_TYPE = { 'cow.html': 'cow', 'broiler.html': 'broiler', 'fish.html': 'fish' };
         window.addEventListener('popstate', () => {
-            if (!window.__navOwn) return;
             const ids = ['farm-profile-panel', 'farm-list', 'farm-view'];
             for (const id of ids) {
                 const el = document.getElementById(id);
-                if (el) { el.remove();  return; }
+                if (el) { el.remove(); try { history.pushState({ app: 1 }, ''); } catch (e) {} return; }
             }
-            if (typeof tab !== 'undefined' && (tab === 'pdet' || tab === 'rptview')) { tab = 'prog'; render(false);  return; }
+            if (typeof tab !== 'undefined' && (tab === 'pdet' || tab === 'rptview')) { tab = 'prog'; render(false); try { history.pushState({ app: 1 }, ''); } catch (e) {} return; }
             if (typeof tab !== 'undefined' && tab !== 'dash') { tab = 'dash'; render(false); }
-            
+            try { history.pushState({ app: 1 }, ''); } catch (e) {}
         });
         function openFarmFile(file, title, fid) {
             window.ACTIVE_FARM = { type: FILE_TYPE[file] || 'cow', fid: fid || null };
@@ -1465,7 +1497,7 @@ const farmChecks = (cls) => FARMS.length
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('app-screen').classList.remove('hidden');
             renderFarmBar();
-            
+            try { history.pushState({ app: 1 }, ''); } catch (e) {}
             ME.base = name; PROF = null; updateHeader();
             unsubs.push(onSnapshot(doc(db, 'profiles', ME.uid), (snap) => {
                 renderBannerSlot(snap.exists() ? snap.data() : null, ME.id);
@@ -1560,7 +1592,6 @@ const farmChecks = (cls) => FARMS.length
         const fcol = (k) => colx('farms', CUR, k);
 window.calData = () => RAW;
 window.mgRender = () => render(true);
-
 window.calFarmName = () => { const f = FARMS.find(x => x.id === CUR); return f ? f.name : ''; };
 window.appGo = (t) => { const ov = document.getElementById('farm-view'); if (ov) ov.remove(); const pp = document.getElementById('farm-profile-panel'); if (pp) pp.remove(); if (!ME.role) return; tab = t; if (t === 'team' || t === 'admin') loadTeam(); if (t === 'feedback') loadFb(); render(false); };
 window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'daynote', d, text, ...stamp() });
@@ -2895,8 +2926,6 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
         /* ================= রেন্ডার ================= */
 
         function render(keep) {
-  if (window.__navLast === undefined) window.__navLast = tab;
-  if (window.__navLast !== tab) { if (!window.__navIgnore) { const prevT = window.__navLast; window.navPush(() => { tab = prevT; render(false); }); } window.__navLast = tab; }
   // উপরের বার (প্রোফাইল, লগআউট, খামার বাছাই, নাম বদলান, নতুন খামার, খামার সমূহ) শুধু ড্যাশবোর্ডে
   const isDashTab = tab === 'dash';
   document.querySelectorAll('#app-screen main > .top, #app-screen main > header').forEach((el) => { el.style.display = isDashTab ? '' : 'none'; });
@@ -3396,10 +3425,10 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                 }
                 else if (a === 'rptdl') {
                     RPT_KIND = i === 'week' ? 'week' : i === 'year' ? 'year' : i === 'month' ? 'month' : 'all';
-                     tab = 'rptview'; render(false);
+                    history.pushState({ v: 'rptview' }, ''); tab = 'rptview'; render(false);
                 }
                 else if (a === 'rptprint') { await rptDownload(f, true); }
-                else if (a === 'pdet') { PDET = i;  tab = 'pdet'; render(false); }
+                else if (a === 'pdet') { PDET = i; history.pushState({ v: 'pdet' }, ''); tab = 'pdet'; render(false); }
                 else if (a === 'pdel') {
                     if (!pdetAllowed({ uid: el.getAttribute('data-u') })) { showToast('শুধু নিজের দেওয়া এন্ট্রি মুছতে পারবেন', 'error'); return; }
                     if (!confirm('এই এন্ট্রিটি মুছে ফেলবেন? মোট হিসাবও বদলে যাবে।')) return;
@@ -3463,7 +3492,15 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                             PENDING = parseTasks(qq);
                             ans = PENDING.length ? PENDING.length + 'টি কাজ বুঝেছি। নিচে যাচাই করে সেভ করুন, সেভ না করা পর্যন্ত কাউকে কিছু যাবে না।' : 'কাজটি বুঝতে পারিনি। নাম, সময় ও কাজ লিখে আবার চেষ্টা করুন।';
                         }
-                    } else ans = answer(qq);
+                    } else {
+                        showToast('AI উত্তর তৈরি করছে...', 'success');
+                        try {
+                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(CUR), qq);
+                        } catch (err) {
+                            console.warn('Gemini AI fallback:', err);
+                            ans = answer(qq);
+                        }
+                    }
                     await setDoc(doc(fcol('assistant')), { uid: ME.uid, q: qq, a: ans, ts: Date.now() });
                     render(false);
                 }
@@ -3624,7 +3661,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                         // আলাদা অ্যাপ দিয়ে স্টাফ অ্যাকাউন্ট খোলা হয়, যাতে মালিক লগআউট না হয়
                         const secApp = initializeApp(firebaseConfig, "secondary-" + Date.now());
                         const secAuth = getAuth(secApp);
-                        { let made = false; for (const sfx of ['', '+2', '+3', '+4', '+5']) { try { await createUserWithEmailAndPassword(secAuth, phone + sfx + STAFF_DOMAIN, pin); made = true; break; } catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; } } if (!made) throw new Error('এই নম্বরে নতুন অ্যাকাউন্ট খোলা যাচ্ছে না'); }
+                        await createUserWithEmailAndPassword(secAuth, phone + STAFF_DOMAIN, pin);
                         await signOut(secAuth);
                     } catch (error) {
                         if (error.code !== 'auth/email-already-in-use') throw error;
@@ -3671,14 +3708,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
             if (n && n.trim()) { try { await updateDoc(docx('farms', CUR), { name: n.trim() }); } catch (err) { showToast("সমস্যা হয়েছে: " + err.message, "error"); } }
         };
         $('nf').onclick = () => showFarmChooser(null, true);
-    
-// কানেক্টর: লগইন পাতা (index.html) আর লেয়ার পাতা (layer.html) আলাদা; শুধু কোথায় যাবে তা ঠিক করে
-onAuthStateChanged(auth, (u) => {
-  const here = (location.pathname.split('/').pop() || 'index.html');
-  if (u && here === 'index.html') location.replace('layer.html');
-  if (!u && here === 'layer.html') setTimeout(() => { if (!auth.currentUser) { sessionStorage.setItem('bounced', '1'); location.replace('index.html'); } }, 2500);
-});
-</script>
+    </script>
 
 <style>
 #ad-banner{display:none !important}
@@ -3982,7 +4012,6 @@ body.layer-bar .bigcards .bcard[data-t="ai"],body.layer-bar .bigcards .bcard[dat
   };
   function clickSel(sel) { const el = document.querySelector(sel); if (el) { el.click(); return true; } return false; }
   function openNotices() {
-    if (window.navPush) window.navPush(() => { const on = document.getElementById('notif-page'); if (on) on.remove(); });
     const old = document.getElementById('notif-page');
     if (old) old.remove();
     setActive('notif');
@@ -3998,7 +4027,7 @@ body.layer-bar .bigcards .bcard[data-t="ai"],body.layer-bar .bigcards .bcard[dat
       + '<div class="nf-body">' + rows + (list.length ? '<button class="nf-done" id="nf-done">সব দেখা হয়েছে</button>' : '') + '</div>';
     document.body.appendChild(page);
     page.addEventListener('click', ev => {
-      if (ev.target.closest('#nf-back')) { setActive('home'); if (window.__navStack && window.__navStack.length) { history.back(); } else { page.remove(); } return; }
+      if (ev.target.closest('#nf-back')) { page.remove(); setActive('home'); return; }
       if (ev.target.closest('#nf-done')) {
         const all = Array.from(new Set(readSeen().concat(list.map(n => n.id))));
         try { localStorage.setItem(window.__SEEN_KEY || '', JSON.stringify(all)); } catch (err) {}
@@ -4157,7 +4186,6 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
       '<button class="cal-savebtn" data-calsave="' + escH(sel) + '"><img src="' + CAL_IC.save_icon + '" alt=""><span>নোট সংরক্ষণ করুন</span></button>';
   }
   function openCalendar() {
-    if (window.navPush) window.navPush(() => { const oc = document.getElementById('cal-page'); if (oc) oc.remove(); });
     const old = document.getElementById('cal-page');
     if (old) old.remove();
     const now = new Date();
@@ -4181,7 +4209,7 @@ const CAL_IC = {chicken:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACWC
     document.body.appendChild(wrap);
     calRender();
     wrap.addEventListener('click', e => {
-      if (e.target.closest('#cal-close')) { setActive('home'); if (window.__navStack && window.__navStack.length) { history.back(); } else { wrap.remove(); } return; }
+      if (e.target.closest('#cal-close')) { wrap.remove(); setActive('home'); return; }
       const dd = e.target.closest('[data-day]');
       if (dd) { window.__CAL.sel = dd.dataset.day; calRender(); return; }
       const sv = e.target.closest('[data-calsave]');
