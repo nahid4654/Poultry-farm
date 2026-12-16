@@ -522,48 +522,117 @@
         // App Check সেটআপ (Firebase Console -> App Check -> reCAPTCHA Enterprise Site Key পেলে নিচের ২ লাইন আনকমেন্ট করুন):
         initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
         const ai = getAI(app, { backend: new GoogleAIBackend() });
-        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", generationConfig: { maxOutputTokens: 350 } });
+        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 350 } });
 
         function buildLayerSummary(f) {
-            if (!f) return "কোনো খামার ডেটা নেই।";
+            if (!f) return "কোনো খামার ডেটা লোড হয়নি।";
             try {
-            const own = typeof isOwner === "function" ? isOwner() : true;
-            const ym = typeof today === "function" ? today().slice(0, 7) : new Date().toISOString().slice(0, 7);
-            const safeF = { ...f, sales: f.sales || [], buys: f.buys || [], meds: f.meds || [], notes: f.notes || [], logs: f.logs || [], hsales: f.hsales || [], batches: f.batches || [], memos: f.memos || [] };
-            const r = typeof rep === "function" ? rep(safeF, ym) : { cost: 0, inc: 0, due: 0, net: 0, ep: 0 };
-            const batches = (f.batches || []).map(b => `${b.name || "ব্যাচ"} (শুরু: ${b.chicks || b.count || 0}টি, তারিখ: ${b.d || ""})`).slice(-8);
-            const memos = (f.memos || []).slice(-5).map(m => `[${m.d || ""}] ${m.text || ""}`);
-            const lines = [
-                `খামারের ধরন: লেয়ার মুরগি (${f.name || "প্রধান খামার"})`,
-                `ব্যাচ তালিকা: ${batches.length ? batches.join("; ") : "নেই"}`,
-                `চলতি মাসে ডিম উৎপাদন: ${r.ep || r.eggs || 0}টি`,
-            ];
-            if (own) {
-                lines.push(`চলতি মাসে মোট খরচ: ${r.cost || 0} টাকা, বিক্রয় আয়: ${r.inc || 0} টাকা, বকেয়া: ${r.due || 0} টাকা, নিট লাভ/লোকসান: ${r.net || 0} টাকা`);
-            }
-            if (memos.length) lines.push(`সাম্প্রতিক নোট: ${memos.join(" | ")}`);
-            return lines.join("\n");
+                const own = typeof isOwner === "function" ? isOwner() : true;
+                const now = typeof td === "function" ? td() : new Date().toISOString().slice(0, 10);
+                const ym = now.slice(0, 7);
+                const T = typeof agg === "function" ? agg(f, d => d === now) : { inc: 0, exp: 0, dead: 0, eggs: 0 };
+                const M = typeof agg === "function" ? agg(f, d => d.slice(0, 7) === ym) : { inc: 0, exp: 0, dead: 0, eggs: 0 };
+                const fs = typeof feedStock === "function" ? feedStock(f) : 0;
+                const es = typeof eggStock === "function" ? eggStock(f) : 0;
+                const totalBirds = (f.batches || []).reduce((s, b) => s + (typeof live === "function" ? live(f, b) : (+b.count || 0)), 0);
+                const batches = (f.batches || []).map(b => {
+                    const lv = typeof live === "function" ? live(f, b) : (+b.count || 0);
+                    const age = typeof days === "function" && b.d ? days(b.d) : "";
+                    const bc = own && typeof bcost === "function" ? Math.round(bcost(f, b)) : null;
+                    return `${b.name || "ব্যাচ"} (শুরু: ${b.count || 0}টি, জীবিত: ${lv}টি${age !== "" ? ", বয়স: " + age + " দিন" : ""}${bc !== null ? ", মোট খরচ: " + bc + " টাকা" : ""})`;
+                });
+                const recentLogs = (f.logs || []).slice(-7).map(l => `[${l.d || ""}] ডিম:${l.eggs || 0}, মৃত্যু:${l.dead || 0}`);
+                const recentMeds = (f.meds || []).slice(-5).map(m => `[${m.d || ""}] ${m.name || m.note || "ওষুধ/ভ্যাকসিন"}${own && m.v ? " (" + m.v + "টাকা)" : ""}`);
+                const recentBuys = (f.buys || []).slice(-5).map(b => `[${b.d || ""}] ${b.bags || 0} বস্তা${b.kind ? " (" + b.kind + ")" : ""}`);
+                const recentFeeds = (f.feeds || []).slice(-5).map(fd => `[${fd.d || ""}] ${fd.bags || 0} বস্তা`);
+                const recentSales = own ? (f.sales || []).slice(-5).map(s => `[${s.d || ""}] ${s.qty || 0} পাতা ডিম, মোট:${typeof amt === "function" ? Math.round(amt(s)) : 0}টাকা`) : [];
+                const memos = (f.memos || []).slice(-5).map(m => `[${m.d || ""}] ${m.text || ""}`);
+                const lines = [
+                    `খামারের ধরন: লেয়ার মুরগি (${f.name || "প্রধান খামার"}), আজকের তারিখ: ${now}`,
+                    `মোট জীবিত মুরগি: ${totalBirds}টি`,
+                    `ব্যাচ তালিকা: ${batches.length ? batches.join("; ") : "নেই"}`,
+                    `বর্তমান খাবার মজুত: ${fs} বস্তা, ডিম মজুত: ${es}টি`,
+                    `আজকের ডিম: ${T.eggs || 0}টি, আজকের মৃত্যু: ${T.dead || 0}টি`,
+                    `চলতি মাসের ডিম: ${M.eggs || 0}টি, চলতি মাসের মৃত্যু: ${M.dead || 0}টি`
+                ];
+                if (own) {
+                    lines.push(`আজকের খরচ: ${Math.round(T.exp || 0)} টাকা, আজকের বিক্রয় আয়: ${Math.round(T.inc || 0)} টাকা`);
+                    lines.push(`চলতি মাসের মোট খরচ: ${Math.round(M.exp || 0)} টাকা, চলতি মাসের আয়: ${Math.round(M.inc || 0)} টাকা, চলতি মাসের নিট: ${Math.round((M.inc || 0) - (M.exp || 0))} টাকা`);
+                }
+                if (recentLogs.length) lines.push(`সাম্প্রতিক ডিম/মৃত্যু রেকর্ড: ${recentLogs.join(" | ")}`);
+                if (recentMeds.length) lines.push(`সাম্প্রতিক ওষুধ/ভ্যাকসিন: ${recentMeds.join(" | ")}`);
+                if (recentBuys.length) lines.push(`সাম্প্রতিক খাবার কেনা: ${recentBuys.join(" | ")}`);
+                if (recentFeeds.length) lines.push(`সাম্প্রতিক খাবার খাওয়ানো: ${recentFeeds.join(" | ")}`);
+                if (recentSales.length) lines.push(`সাম্প্রতিক ডিম বিক্রয়: ${recentSales.join(" | ")}`);
+                if (memos.length) lines.push(`সাম্প্রতিক নোট: ${memos.join(" | ")}`);
+                return lines.join("\n");
             } catch (e) { return "লেয়ার মুরগির খামার"; }
         }
 
-        async function askGeminiForFarm(ft, title, summary, question) {
-            const prompt = `তুমি "${title}" (ধরন: ${ft}) এর একজন দক্ষ বাংলা এআই খামার সহকারী।
-নিচে শুধুমাত্র এই খামারের আলাদা হিসাব ও তথ্য দেওয়া হলো—অন্য কোনো খামারের হিসাব এর সাথে মেশাবে না:
+        window._layerImgB64 = null;
+        window.compressImageForAI = function(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const maxSide = 768;
+                        let w = img.width, h = img.height;
+                        if (w > maxSide || h > maxSide) {
+                            if (w > h) { h = Math.round(h * maxSide / w); w = maxSide; }
+                            else { w = Math.round(w * maxSide / h); h = maxSide; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w; canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+                        resolve(dataUrl.split(',')[1]);
+                    };
+                    img.onerror = reject;
+                    img.src = ev.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        };
+
+        async function askGeminiForFarm(ft, title, summary, question, history = [], imageData = null) {
+            const histText = Array.isArray(history) && history.length
+                ? history.slice(-12).map(h => `ব্যবহারকারী: ${h.q}\nসহকারী: ${h.a}`).join("\n")
+                : "নেই";
+            const prompt = `তুমি "${title}" (ধরন: ${ft}) এর একজন বন্ধুসুলভ, বিচক্ষণ ও অভিজ্ঞ বাংলা এআই খামার সহকারী।
+ব্যবহারকারীকে সবসময় সম্মান দিয়ে "আপনি" বলে সম্বোধন করবে।
+
+প্রতিবার উত্তর দেওয়ার আগে নিচে থাকা এই খামারের সম্পূর্ণ ও সাম্প্রতিক হিসাব ভালোভাবে যাচাই করে নেবে (অন্য কোনো খামারের হিসাব এর সাথে মেশাবে না):
 ---
 ${summary}
 ---
-ব্যবহারকারীর প্রশ্ন: ${question}
+
+এই কথোপকথনের আগের সব আলোচনা (ধারাবাহিকতা মনে রাখার জন্য):
+---
+${histText}
+---
+
+ব্যবহারকারীর বর্তমান কথা: ${question || "এই ছবিটি দেখে পরামর্শ দিন।"}
 
 নির্দেশনা:
-- উপরের হিসাব ও তথ্য অনুযায়ী সহজ, সংক্ষিপ্ত ও নির্ভুল বাংলায় উত্তর দাও।
-- প্রয়োজনীয় সংখ্যা ও হিসাব স্পষ্টভাবে দেখাও। যদি তথ্যে উত্তর না থাকে, তবে তা স্পষ্টভাবে জানাও এবং সাধারণ খামার ব্যবস্থাপনা পরামর্শ দাও।`;
+- ঠিক একজন বুদ্ধিমান ও আন্তরিক মানুষের মতো স্বাভাবিক বাংলায় কথা বলো। যেটুকু প্রশ্ন করা হয়েছে, ঠিক সেটুকুরই সরাসরি ও প্রাসঙ্গিক উত্তর দাও।
+- অযথা নিজের পরিচয়, ভূমিকা বা না-চাওয়া খামারের হিসাব/তালিকা জুড়ে দেবে না।
+- খামার পরিচালনার ক্ষেত্রে প্রয়োজনে খাবারের দক্ষতা (FCR), তাপমাত্রা ও বাতাস চলাচল (heat stress), মৃত্যুহার, ভ্যাকসিন সময়সূচি, গরুর দুধ-পুষ্টি বা মাছের পুকুরের পানির গুণগত মান ও অক্সিজেন বিবেচনায় নিয়ে বাস্তবসম্মত পরামর্শ দাও।
+- যদি কোনো ছবি পাঠানো হয়, তবে ছবিটি মনোযোগ দিয়ে দেখে সম্ভাব্য লক্ষণ, সমস্যা বা তথ্য স্পষ্টভাবে ব্যাখ্যা করো।
+- সঠিক উত্তর বা ভালো পরামর্শ দেওয়ার জন্য যদি আরও কোনো তথ্য জানার দরকার হয় (যেমন লক্ষণ, বয়স, কত দিন ধরে সমস্যা বা কোন ব্যাচ), তাহলে নিজের উত্তর দেওয়ার পর ১–২টি ছোট প্রশ্ন করে জেনে নেবে।
+- আগের কথোপকথনের সব বিষয় মাথায় রেখে ধারাবাহিকভাবে উত্তর দেবে—যতক্ষণ কথা চলবে, আগের প্রসঙ্গ ভুলে যাবে না।
+- কোনো তথ্য নিশ্চিত না হলে বা খামারের হিসাবে না থাকলে কখনোই আন্দাজে সংখ্যা বা তথ্য বানিয়ে বলবে না—সরাসরি জানিয়ে দেবে যে তথ্যটি জানা নেই বা হিসাবে নেই।
+- রোগবালাই, চিকিৎসা, টিকা বা ওষুধ নিয়ে জানতে চাইলে (অথবা রোগের ছবি দিলে) সঠিক ও সতর্ক সাধারণ তথ্য দেবে এবং উত্তরের শেষে অবশ্যই লিখবে: "চূড়ান্ত চিকিৎসা বা ওষুধ প্রয়োগের আগে অবশ্যই একজন অভিজ্ঞ পশুচিকিৎসক বা মৎস্য কর্মকর্তার পরামর্শ নিন।"
+- অতিরিক্ত * বা ** চিহ্ন ব্যবহার করবে না।`;
+            const parts = imageData ? [prompt, { inlineData: { mimeType: 'image/jpeg', data: imageData } }] : prompt;
             const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('AI সার্ভার সাড়া দেয়নি (সময় শেষ)')), ms))]);
             try {
-                const res = await withTimeout(geminiModel.generateContent(prompt), 15000);
+                const res = await withTimeout(geminiModel.generateContent(parts), 18000);
                 return res.response.text();
             } catch (e1) {
-                const fallbackModel = getGenerativeModel(ai, { model: "gemini-4-hydrogen", generationConfig: { maxOutputTokens: 350 } });
-                const res2 = await withTimeout(fallbackModel.generateContent(prompt), 15000);
+                const fallbackModel = getGenerativeModel(ai, { model: "gemini-4-hydrogen", generationConfig: { maxOutputTokens: 450 } });
+                const res2 = await withTimeout(fallbackModel.generateContent(parts), 18000);
                 return res2.response.text();
             }
         }
@@ -1146,7 +1215,7 @@ const farmChecks = (cls) => FARMS.length
             if (!frame || !frame.contentWindow || frame.contentWindow !== e.source) return;
             if (d.type === 'ai_ask') {
                 try {
-                    const ans = await askGeminiForFarm(d.ft, d.title || d.ft, d.summary || '', d.question || '');
+                    const ans = await askGeminiForFarm(d.ft, d.title || d.ft, d.summary || '', d.question || '', d.history || [], d.imageData || null);
                     frame.contentWindow.postMessage({ type: 'ai_reply', id: d.id, answer: ans }, '*');
                 } catch (err) {
                     frame.contentWindow.postMessage({ type: 'ai_reply', id: d.id, error: err?.message || 'AI উত্তর আনতে সমস্যা হয়েছে।' }, '*');
@@ -2801,16 +2870,22 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                 const own = isOwner(), chat = RAW.chat.slice().reverse();
                 const cnt = {};
                 RAW.chat.forEach(c => { cnt[c.q] = (cnt[c.q] || 0) + 1; });
-                const freq = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 4);
+                const freq = Object.keys(cnt).sort((a, b) => cnt[b] - a[a]).slice(0, 4);
                 const defs = (own ? ['আজ কত টাকা খরচ হলো?', 'এই মাসে লাভ কত?'] : []).concat(['আজ আমার কী কী কাজ?', 'এ মাসে কত পাতা ডিম হলো?', 'কত শতাংশ মুরগি ডিম দিচ্ছে?', 'কত বস্তা খাবার আছে?', 'মুরগির স্বাস্থ্য কেমন?']).filter(q => !freq.includes(q));
-                const chip = (q) => '<button class="s" style="margin-left:0" data-a="qk" data-q="' + esc(q) + '">' + esc(q) + '</button>';
-                return '<section class="aihead"><h2><i class="fas fa-robot"></i> খামার সহকারী</h2><div>আপনার হিসাব থেকেই উত্তর দেয়। আপনার সব প্রশ্ন নিচে জমা থাকে।</div>' + (isOwner() ? '<div style="margin-top:8px">কাজ ভাগ করতে চাইলে এলোমেলোভাবেই লিখুন, যেমন: "রহিম কাল সকাল ৮টায় খাবার দেবে, করিম বিকাল ৪টায় ডিম তুলবে।" আমি গুছিয়ে দেখাব, আপনি ঠিক আছে বললে সেভ হবে।</div>' : '') + '</section>'
+                const chip = (q) => '<button class="s" style="margin-left:0;border-radius:999px" data-a="qk" data-q="' + esc(q) + '">' + esc(q) + '</button>';
+                return '<section class="aihead"><h2><i class="fas fa-robot"></i> খামার AI সহকারী <span style="background:#dcfce7;color:#14532d;font-size:12px;padding:2px 9px;border-radius:999px;vertical-align:middle;margin-left:6px">● অনলাইন</span></h2><div>আপনার খামারের আসল হিসাব, ছবি দেখে রোগবালাই পরামর্শ ও সাধারণ প্রশ্নের উত্তর দেয়।</div>' + (isOwner() ? '<div style="margin-top:6px;font-size:13px;opacity:.9">কাজ ভাগ করতে চাইলে লিখুন, যেমন: "রহিম কাল সকাল ৮টায় খাবার দেবে।"</div>' : '') + '</section>'
                     + '<button class="p" style="margin-bottom:14px" data-t="tasks">কাজ ও রিমাইন্ডার দেখুন</button>'
-                    + '<section><label>আপনার প্রশ্ন<textarea id="q" rows="2" placeholder="যেমন: আজ কত টাকা খরচ হলো?"></textarea></label><button class="p" data-a="ask">জিজ্ঞেস করুন</button>'
+                    + '<section><label>আপনার প্রশ্ন বা ছবি<textarea id="q" rows="2" placeholder="যেমন: আজ কত টাকা খরচ হলো? বা মুরগির সমস্যার ছবি দিন..."></textarea></label>'
+                    + '<input type="file" id="layer-ai-file" accept="image/*" style="display:none" onchange="if(this.files[0]){window.compressImageForAI(this.files[0]).then(b=>{window._layerImgB64=b;var pv=document.getElementById(\'layer-ai-pv\');if(pv)pv.style.display=\'inline-flex\';showToast(\'ছবি যুক্ত হয়েছে\',\'success\');});}">'
+                    + '<div id="layer-ai-pv" style="display:none;align-items:center;gap:8px;margin-bottom:8px;background:#dcfce7;color:#14532d;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:600">📷 ছবি যুক্ত হয়েছে <button type="button" data-a="clearphoto" style="border:0;background:transparent;color:#991b1b;font-weight:700;cursor:pointer">✕</button></div>'
+                    + '<div style="display:flex;gap:8px;align-items:center"><button class="p" style="flex:1" data-a="ask">জিজ্ঞেস করুন</button><button class="s" type="button" data-a="aiphoto" title="ছবি তুলে বা গ্যালারি থেকে দিন" style="padding:10px 13px;font-size:16px">📷</button><button class="s" type="button" data-a="aimic" title="কথা বলে লিখুন" style="padding:10px 13px;font-size:16px">🎤</button></div>'
                     + (freq.length ? '<div class="mu" style="margin-top:10px">আপনি প্রায়ই যা জানতে চান</div><div class="chips">' + freq.map(chip).join('') + '</div>' : '')
                     + '<div class="mu" style="margin-top:10px">দ্রুত প্রশ্ন</div><div class="chips">' + defs.map(chip).join('') + '</div></section>'
-                    + pendingHTML() + '<section><h2>আগের প্রশ্ন ও উত্তর</h2>'
-                    + (chat.length ? chat.slice(0, 40).map(c => '<div class="card"><div class="mu">' + esc(tsStr(c.ts)) + '<button class="s d" data-a="delchat" data-i="' + esc(c.id) + '">মুছুন</button></div><b>' + esc(c.q) + '</b><div class="ans">' + esc(c.a) + '</div></div>').join('') : '<div class="mu">এখনো কোনো প্রশ্ন করা হয়নি।</div>')
+                    + pendingHTML() + '<section><h2>কথোপকথন</h2>'
+                    + (chat.length ? chat.slice(0, 40).map(c => '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px">'
+                        + '<div style="align-self:flex-end;background:#dcfce7;color:#14532d;padding:10px 14px;border-radius:14px;max-width:86%;font-weight:600">' + esc(c.q) + '<div style="font-size:11px;opacity:.65;margin-top:3px">' + esc(tsStr(c.ts)) + '</div></div>'
+                        + '<div style="align-self:flex-start;background:#fff;border:1px solid #e2e8f0;padding:12px 14px;border-radius:14px;max-width:94%;box-shadow:0 1px 3px rgba(0,0,0,.05)"><div class="ans" style="margin:0">' + esc(c.a) + '</div><div style="margin-top:8px;display:flex;gap:8px"><button class="s" type="button" data-a="aispeak" data-txt="' + esc(c.a) + '">🔊 শুনুন</button><button class="s d" data-a="delchat" data-i="' + esc(c.id) + '">মুছুন</button></div></div>'
+                        + '</div>').join('') : '<div class="mu">এখনো কোনো প্রশ্ন করা হয়নি।</div>')
                     + '</section>';
             },
             prog(f) {
@@ -3491,8 +3566,40 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     if (!confirm('মুছে ফেলবেন?')) return;
                     await deleteDoc(doc(fcol('logs'), i)); done("মুছে ফেলা হয়েছে");
                 }
+                else if (a === 'aiphoto') {
+                    const inp = document.getElementById('layer-ai-file');
+                    if (inp) inp.click();
+                }
+                else if (a === 'clearphoto') {
+                    window._layerImgB64 = null;
+                    const pv = document.getElementById('layer-ai-pv');
+                    if (pv) pv.style.display = 'none';
+                }
+                else if (a === 'aimic') {
+                    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    if (!SR) return showToast('এই ব্রাউজারে ভয়েস ইনপুট সাপোর্ট করছে না।', 'error');
+                    const rec = new SR();
+                    rec.lang = 'bn-BD';
+                    rec.interimResults = false;
+                    showToast('কথা বলুন...', 'success');
+                    rec.onresult = (ev) => {
+                        const txt = ev.results?.[0]?.[0]?.transcript || '';
+                        if (txt && $('q')) { $('q').value = txt; document.querySelector('[data-a="ask"]')?.click(); }
+                    };
+                    rec.onerror = () => showToast('ভয়েস শোনা যায়নি, আবার চেষ্টা করুন।', 'error');
+                    rec.start();
+                }
+                else if (a === 'aispeak') {
+                    const txt = el.getAttribute('data-txt') || '';
+                    if (!('speechSynthesis' in window)) return showToast('এই ব্রাউজারে অডিও প্লে সাপোর্ট নেই।', 'error');
+                    if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+                    const u = new SpeechSynthesisUtterance(txt);
+                    u.lang = 'bn-BD';
+                    window.speechSynthesis.speak(u);
+                }
                 else if (a === 'ask' || a === 'qk') {
-                    const qq = a === 'qk' ? el.getAttribute('data-q') : val('q').trim();
+                    const imgB64 = a === 'ask' ? window._layerImgB64 : null;
+                    const qq = a === 'qk' ? el.getAttribute('data-q') : (val('q').trim() || (imgB64 ? 'এই ছবিটি দেখে পরামর্শ দিন' : ''));
                     if (!qq || !CUR) return;
                     let ans;
                     if (a === 'ask' && looksLikeTask(qq)) {
@@ -3505,7 +3612,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     } else {
                         showToast('AI উত্তর তৈরি করছে...', 'success');
                         try {
-                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary((typeof FARMS !== 'undefined' ? FARMS.find(x => x.id === CUR) : null)), qq);
+                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), qq, (RAW && Array.isArray(RAW.chat) ? RAW.chat.slice(-12) : []), imgB64); window._layerImgB64 = null;
                         } catch (err) {
                             console.warn('Gemini AI fallback:', err);
                             ans = 'ত্রুটি: ' + (err?.message || 'ইন্টারনেট সংযোগ বা AI সার্ভারে সমস্যা হয়েছে।');

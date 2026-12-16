@@ -1223,30 +1223,37 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
   .ai-msg{padding:11px 14px;border-radius:14px;font-size:.95em;line-height:1.55;white-space:pre-wrap;word-break:break-word}
   .ai-msg.q{background:#dcfce7;color:#14532d;align-self:flex-end;max-width:85%;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
   .ai-msg.a{background:#fff;border:1px solid #e2e8f0;color:#1e293b;align-self:flex-start;max-width:92%;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-  .ai-m-foot{display:flex;gap:8px;padding:10px 14px 14px;border-top:1px solid #e2e8f0;background:#fff}
-  .ai-m-foot input{flex:1;padding:11px 14px;border:1px solid #cbd5e1;border-radius:12px;font-size:.95em}
-  .ai-m-foot button{background:#1f7a43;color:#fff;border:0;border-radius:12px;padding:0 18px;font-weight:700;cursor:pointer;font-size:.95em}
+  .ai-speak-btn{margin-top:6px;display:inline-block;background:#f1f5f9;border:1px solid #cbd5e1;color:#0f172a;border-radius:8px;padding:3px 9px;font-size:.8em;cursor:pointer}
+  .ai-m-foot{display:flex;gap:7px;padding:10px 12px 14px;border-top:1px solid #e2e8f0;background:#fff;align-items:center}
+  .ai-m-foot input{flex:1;padding:11px 12px;border:1px solid #cbd5e1;border-radius:12px;font-size:.95em;min-width:0}
+  .ai-mic-btn{background:#e2e8f0;color:#0f172a;border:0;border-radius:12px;padding:10px 12px;font-size:1.05em;cursor:pointer}
+  .ai-mic-btn.rec{background:#ef4444;color:#fff}
+  .ai-send-btn{background:#1f7a43;color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:.95em}
 </style>
 <div class="ai-modal-bg" id="ai-modal-bg">
   <div class="ai-modal" role="dialog" aria-label="AI সহকারী">
     <div class="ai-m-head">
       <div class="ai-m-left">
         <button type="button" class="ai-m-back" id="ai-m-close">← ফিরে যান</button>
-        <div><b id="ai-m-title">AI সহকারী</b><div style="font-size:.78em;opacity:.85">শুধুমাত্র এই খামারের আলাদা হিসাব</div></div>
+        <div><b id="ai-m-title" style="display:inline">AI সহকারী</b> <span style="background:#dcfce7;color:#14532d;font-size:.72em;padding:2px 7px;border-radius:999px;vertical-align:middle">● অনলাইন</span><div style="font-size:.78em;opacity:.85">শুধুমাত্র এই খামারের আলাদা হিসাব</div></div>
       </div>
       <div class="ai-m-acts">
         <button type="button" id="ai-m-clear">মুছুন</button>
       </div>
     </div>
     <div class="ai-quick" id="ai-quick">
-      <button type="button" class="ai-qchip" data-q="এই খামারের মোট লাভ-ক্ষতি ও খরচের হিসাব দাও">মোট লাভ-ক্ষতি কেমন?</button>
-      <button type="button" class="ai-qchip" data-q="খাবার ও ব্যবস্থাপনা নিয়ে আজকের পরামর্শ দাও">খাবার ও ব্যবস্থাপনা</button>
+      <button type="button" class="ai-qchip" data-q="এই খামারের মোট লাভ-ক্ষতি ও খরচের হিসাব দিন">মোট লাভ-ক্ষতি কেমন?</button>
+      <button type="button" class="ai-qchip" data-q="খাবার ও ব্যবস্থাপনা নিয়ে আজকের পরামর্শ দিন">খাবার ও ব্যবস্থাপনা</button>
       <button type="button" class="ai-qchip" data-q="রোগবালাই প্রতিরোধে কী কী সতর্কতা মেনে চলা উচিত?">রোগবালাই পরামর্শ</button>
     </div>
     <div class="ai-m-body" id="ai-m-body"></div>
+    <div id="ai-m-pv" style="display:none;align-items:center;justify-content:space-between;padding:6px 14px;background:#dcfce7;color:#14532d;font-size:.86em;font-weight:600"><span>📷 ছবি যুক্ত হয়েছে (পাঠাতে সেন্ড চাপুন)</span><button type="button" id="ai-m-pv-x" style="border:0;background:transparent;color:#991b1b;font-weight:700;cursor:pointer">✕</button></div>
     <form class="ai-m-foot" id="ai-m-form">
-      <input type="text" id="ai-m-input" placeholder="এই খামারের হিসাব নিয়ে যেকোনো প্রশ্ন লিখুন..." required>
-      <button type="submit" id="ai-m-send">পাঠান</button>
+      <input type="file" id="ai-m-file" accept="image/*" style="display:none">
+      <button type="button" class="ai-mic-btn" id="ai-m-photo" title="ছবি তুলে বা গ্যালারি থেকে দিন">📷</button>
+      <input type="text" id="ai-m-input" placeholder="লিখুন বা মাইক্রোফোনে বলুন...">
+      <button type="button" class="ai-mic-btn" id="ai-m-mic" title="কথা বলে প্রশ্ন করুন">🎤</button>
+      <button type="submit" class="ai-send-btn" id="ai-m-send">পাঠান</button>
     </form>
   </div>
 </div>
@@ -1255,42 +1262,93 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
   const FT = typeof FARM_FT !== 'undefined' ? FARM_FT : 'farm';
   const TITLE_MAP = { broiler: 'ব্রয়লার খামার AI', cow: 'গরুর খামার AI', fish: 'মাছের খামার AI' };
   const pendingAI = {};
+  let pendingImgB64 = null;
+  function compressPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const max = 768; let w = img.width, h = img.height;
+          if (w > max || h > max) { if (w > h) { h = Math.round(h * max / w); w = max; } else { w = Math.round(w * max / h); h = max; } }
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', 0.75).split(',')[1]);
+        };
+        img.onerror = reject; img.src = ev.target.result;
+      };
+      r.onerror = reject; r.readAsDataURL(file);
+    });
+  }
 
   function buildFarmAiSummary() {
     try {
       const t = typeof totals === 'function' ? totals() : {};
+      const notes = (db.notes || []).slice(-5).map(n => `[${n.d || ''}] ${n.text || ''}`).filter(Boolean).join(' | ') || 'নেই';
       if (FT === 'broiler') {
+        const batches = (db.batches || []).slice(-8).map(b => `${b.name || 'ব্যাচ'} (সংখ্যা:${b.count || 0}, তারিখ:${b.d || ''})`).join('; ') || 'নেই';
+        const sales = (db.sales || []).slice(-5).map(s => `[${s.d || ''}] ${s.qty || 0}টি/${s.kg || 0}কেজি, ${s.total || s.amt || 0}টাকা`).join(' | ') || 'নেই';
+        const exps = (db.expenses || []).slice(-5).map(e => `[${e.d || ''}] ${e.name || e.cat || 'খরচ'}: ${e.amt || e.v || 0}টাকা`).join(' | ') || 'নেই';
         return [
           `খামার: ব্রয়লার মুরগি`,
           `মোট জীবিত মুরগি: ${t.live || 0}টি, আজকের মৃত্যু: ${t.deadToday || 0}টি`,
-          `খাবার মজুত: ${t.feedStock || 0} কেজি (মোট কেনা: ${t.feedIn || 0} কেজি, খরচ: ${t.feedCost || 0} টাকা)`,
+          `খাবার মজুত: ${t.feedStock || 0} কেজি (মোট কেনা: ${t.feedIn || 0} কেজি, খাবার খরচ: ${t.feedCost || 0} টাকা)`,
           `মোট বিক্রয়: ${t.totalSales || 0} টাকা, মোট খরচ: ${t.totalExp || 0} টাকা, নিট লাভ/লোকসান: ${t.profit || 0} টাকা`,
-          `ব্যাচ সংখ্যা: ${(db.batches || []).length}টি`,
-          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+          `ব্যাচ তালিকা (${(db.batches || []).length}টি): ${batches}`,
+          `সাম্প্রতিক বিক্রয়: ${sales}`,
+          `সাম্প্রতিক খরচ: ${exps}`,
+          `সাম্প্রতিক নোট: ${notes}`
         ].join('\n');
       }
       if (FT === 'cow') {
+        const cows = (db.cows || []).slice(-10).map(c => `${c.name || c.tag || 'গরু'} (${c.type || ''}, কেনা:${c.price || 0}টাকা)`).join('; ') || 'নেই';
+        const milk = (db.milk || []).slice(-5).map(m => `[${m.d || ''}] ${m.ltr || m.qty || 0} লিটার`).join(' | ') || 'নেই';
+        const feed = (db.feed || []).slice(-5).map(fd => `[${fd.d || ''}] ${fd.name || 'খাবার'}: ${fd.cost || fd.amt || 0}টাকা`).join(' | ') || 'নেই';
+        const sales = (db.sales || []).slice(-5).map(s => `[${s.d || ''}] ${s.amt || s.total || 0}টাকা`).join(' | ') || 'নেই';
+        const exps = (db.expenses || []).slice(-5).map(e => `[${e.d || ''}] ${e.name || 'খরচ'}: ${e.amt || 0}টাকা`).join(' | ') || 'নেই';
         return [
           `খামার: গরু ও দুধের খামার`,
-          `মোট গরু: ${(db.cows || []).length}টি`,
+          `মোট গরু: ${(db.cows || []).length}টি (${cows})`,
           `হিসাব সারাংশ: ${JSON.stringify(t)}`,
-          `খাবার রেকর্ড: ${(db.feed || []).length}টি, দুধ রেকর্ড: ${(db.milk || []).length}টি, বিক্রয়: ${(db.sales || []).length}টি, খরচ: ${(db.expenses || []).length}টি`,
-          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+          `সাম্প্রতিক দুধ: ${milk}`,
+          `সাম্প্রতিক খাবার: ${feed}`,
+          `সাম্প্রতিক বিক্রয়: ${sales}`,
+          `সাম্প্রতিক খরচ: ${exps}`,
+          `সাম্প্রতিক নোট: ${notes}`
         ].join('\n');
       }
       if (FT === 'fish') {
+        const ponds = (db.ponds || []).slice(-10).map(p => `${p.name || 'পুকুর'} (${p.area || ''})`).join('; ') || 'নেই';
+        const stocks = (db.stocks || []).slice(-5).map(s => `[${s.d || ''}] ${s.fish || s.name || 'মাছ'}: ${s.qty || s.kg || 0}`).join(' | ') || 'নেই';
+        const feed = (db.feed || []).slice(-5).map(fd => `[${fd.d || ''}] ${fd.name || 'খাবার'}: ${fd.kg || fd.qty || 0}কেজি, ${fd.cost || fd.amt || 0}টাকা`).join(' | ') || 'নেই';
+        const sales = (db.sales || []).slice(-5).map(s => `[${s.d || ''}] ${s.amt || s.total || 0}টাকা`).join(' | ') || 'নেই';
+        const exps = (db.expenses || []).slice(-5).map(e => `[${e.d || ''}] ${e.name || 'খরচ'}: ${e.amt || 0}টাকা`).join(' | ') || 'নেই';
         return [
           `খামার: মাছের খামার`,
-          `পুকুর সংখ্যা: ${(db.ponds || []).length}টি`,
+          `মোট পুকুর: ${(db.ponds || []).length}টি (${ponds})`,
           `হিসাব সারাংশ: ${JSON.stringify(t)}`,
-          `মজুত রেকর্ড: ${(db.stocks || []).length}টি, খাবার রেকর্ড: ${(db.feed || []).length}টি, বিক্রয়: ${(db.sales || []).length}টি, খরচ: ${(db.expenses || []).length}টি`,
-          `সাম্প্রতিক নোট: ${(db.notes || []).slice(-5).map(n => n.text || '').filter(Boolean).join(' | ') || 'নেই'}`
+          `সাম্প্রতিক মজুত/পোনা: ${stocks}`,
+          `সাম্প্রতিক খাবার: ${feed}`,
+          `সাম্প্রতিক বিক্রয়: ${sales}`,
+          `সাম্প্রতিক খরচ: ${exps}`,
+          `সাম্প্রতিক নোট: ${notes}`
         ].join('\n');
       }
       return JSON.stringify(t);
     } catch (e) {
       return 'খামারের সাধারণ হিসাব';
     }
+  }
+
+  function speakText(txt) {
+    if (!('speechSynthesis' in window)) {
+      if (typeof showToast === 'function') showToast('এই ব্রাউজারে অডিও প্লে সাপোর্ট নেই');
+      return;
+    }
+    if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang = 'bn-BD';
+    window.speechSynthesis.speak(u);
   }
 
   function renderAiChat() {
@@ -1300,11 +1358,11 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
     if (title) title.textContent = TITLE_MAP[FT] || 'AI সহকারী';
     const list = Array.isArray(db.aiChat) ? db.aiChat : [];
     if (!list.length) {
-      body.innerHTML = '<div class="ai-msg a">স্বাগতম! আপনার এই খামারের মোট খরচ, লাভ-লোকসান বা ব্যবস্থাপনা নিয়ে যেকোনো প্রশ্ন করুন।</div>';
+      body.innerHTML = '<div class="ai-msg a">স্বাগতম! আপনার এই খামারের হিসাব, লাভ-লোকসান বা ব্যবস্থাপনা নিয়ে যেকোনো প্রশ্ন করুন বা মাইক্রোফোনে বলুন।</div>';
       return;
     }
-    body.innerHTML = list.map(m =>
-      `<div class="ai-msg q">${esc(m.q)}</div><div class="ai-msg a">${esc(m.a)}</div>`
+    body.innerHTML = list.map((m, idx) =>
+      `<div class="ai-msg q">${esc(m.q)}</div><div class="ai-msg a"><div>${esc(m.a)}</div><button type="button" class="ai-speak-btn" data-idx="${idx}">🔊 শুনুন</button></div>`
     ).join('');
     body.scrollTop = body.scrollHeight;
   }
@@ -1319,12 +1377,18 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
   async function askText(q) {
     const inp = document.getElementById('ai-m-input');
     const btn = document.getElementById('ai-m-send');
-    if (!q) return;
+    const imgData = pendingImgB64;
+    if (!q && !imgData) return;
+    if (!q && imgData) q = '📷 এই ছবিটি দেখে পরামর্শ দিন';
+    else if (imgData) q = '📷 ' + q;
+    pendingImgB64 = null;
+    const pv = document.getElementById('ai-m-pv'); if (pv) pv.style.display = 'none';
     inp.value = '';
     btn.disabled = true;
     btn.textContent = '...';
 
     if (!Array.isArray(db.aiChat)) db.aiChat = [];
+    const recentHist = db.aiChat.slice(-12).map(h => ({ q: h.q, a: h.a }));
     db.aiChat.push({ q, a: 'উত্তর তৈরি হচ্ছে...', ts: Date.now() });
     renderAiChat();
 
@@ -1338,7 +1402,9 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
           title: TITLE_MAP[FT] || FT,
           id,
           question: q,
-          summary: buildFarmAiSummary()
+          summary: buildFarmAiSummary(),
+          history: recentHist,
+          imageData: imgData
         }, '*');
         setTimeout(() => {
           if (pendingAI[id]) {
@@ -1366,7 +1432,37 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
     resolve(d);
   });
 
+  document.getElementById('ai-m-body')?.addEventListener('click', (e) => {
+    const sb = e.target.closest('.ai-speak-btn');
+    if (!sb) return;
+    const idx = parseInt(sb.getAttribute('data-idx'), 10);
+    const item = Array.isArray(db.aiChat) ? db.aiChat[idx] : null;
+    if (item && item.a) speakText(item.a);
+  });
+
+  document.getElementById('ai-m-mic')?.addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      if (typeof showToast === 'function') showToast('এই ব্রাউজারে ভয়েস ইনপুট সাপোর্ট করছে না');
+      return;
+    }
+    const micBtn = document.getElementById('ai-m-mic');
+    const rec = new SR();
+    rec.lang = 'bn-BD';
+    rec.interimResults = false;
+    micBtn?.classList.add('rec');
+    rec.onresult = (ev) => {
+      micBtn?.classList.remove('rec');
+      const txt = ev.results?.[0]?.[0]?.transcript || '';
+      if (txt) askText(txt);
+    };
+    rec.onerror = () => { micBtn?.classList.remove('rec'); if (typeof showToast === 'function') showToast('ভয়েস শোনা যায়নি, আবার চেষ্টা করুন'); };
+    rec.onend = () => micBtn?.classList.remove('rec');
+    rec.start();
+  });
+
   document.getElementById('ai-m-close')?.addEventListener('click', () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     document.getElementById('ai-modal-bg').classList.remove('open');
   });
   document.getElementById('ai-m-clear')?.addEventListener('click', () => {
@@ -1379,6 +1475,22 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
     const chip = e.target.closest('.ai-qchip');
     if (!chip) return;
     askText(chip.getAttribute('data-q'));
+  });
+  document.getElementById('ai-m-photo')?.addEventListener('click', () => document.getElementById('ai-m-file')?.click());
+  document.getElementById('ai-m-pv-x')?.addEventListener('click', () => {
+    pendingImgB64 = null;
+    const pv = document.getElementById('ai-m-pv'); if (pv) pv.style.display = 'none';
+  });
+  document.getElementById('ai-m-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingImgB64 = await compressPhoto(file);
+      const pv = document.getElementById('ai-m-pv'); if (pv) pv.style.display = 'flex';
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('ছবি প্রসেস করা যায়নি');
+    }
+    e.target.value = '';
   });
   document.getElementById('ai-m-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
