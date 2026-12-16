@@ -522,25 +522,28 @@
         // App Check সেটআপ (Firebase Console -> App Check -> reCAPTCHA Enterprise Site Key পেলে নিচের ২ লাইন আনকমেন্ট করুন):
         initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
         const ai = getAI(app, { backend: new GoogleAIBackend() });
-        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.8-flash" });
+        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", generationConfig: { maxOutputTokens: 350 } });
 
         function buildLayerSummary(f) {
             if (!f) return "কোনো খামার ডেটা নেই।";
+            try {
             const own = typeof isOwner === "function" ? isOwner() : true;
             const ym = typeof today === "function" ? today().slice(0, 7) : new Date().toISOString().slice(0, 7);
-            const r = typeof rep === "function" ? rep(f, ym) : { cost: 0, inc: 0, due: 0, net: 0, eggs: 0 };
+            const safeF = { ...f, sales: f.sales || [], buys: f.buys || [], meds: f.meds || [], notes: f.notes || [], logs: f.logs || [], hsales: f.hsales || [], batches: f.batches || [], memos: f.memos || [] };
+            const r = typeof rep === "function" ? rep(safeF, ym) : { cost: 0, inc: 0, due: 0, net: 0, ep: 0 };
             const batches = (f.batches || []).map(b => `${b.name || "ব্যাচ"} (শুরু: ${b.chicks || b.count || 0}টি, তারিখ: ${b.d || ""})`).slice(-8);
             const memos = (f.memos || []).slice(-5).map(m => `[${m.d || ""}] ${m.text || ""}`);
             const lines = [
                 `খামারের ধরন: লেয়ার মুরগি (${f.name || "প্রধান খামার"})`,
                 `ব্যাচ তালিকা: ${batches.length ? batches.join("; ") : "নেই"}`,
-                `চলতি মাসে ডিম উৎপাদন: ${r.eggs || 0}টি`,
+                `চলতি মাসে ডিম উৎপাদন: ${r.ep || r.eggs || 0}টি`,
             ];
             if (own) {
                 lines.push(`চলতি মাসে মোট খরচ: ${r.cost || 0} টাকা, বিক্রয় আয়: ${r.inc || 0} টাকা, বকেয়া: ${r.due || 0} টাকা, নিট লাভ/লোকসান: ${r.net || 0} টাকা`);
             }
             if (memos.length) lines.push(`সাম্প্রতিক নোট: ${memos.join(" | ")}`);
             return lines.join("\n");
+            } catch (e) { return "লেয়ার মুরগির খামার"; }
         }
 
         async function askGeminiForFarm(ft, title, summary, question) {
@@ -554,12 +557,13 @@ ${summary}
 নির্দেশনা:
 - উপরের হিসাব ও তথ্য অনুযায়ী সহজ, সংক্ষিপ্ত ও নির্ভুল বাংলায় উত্তর দাও।
 - প্রয়োজনীয় সংখ্যা ও হিসাব স্পষ্টভাবে দেখাও। যদি তথ্যে উত্তর না থাকে, তবে তা স্পষ্টভাবে জানাও এবং সাধারণ খামার ব্যবস্থাপনা পরামর্শ দাও।`;
+            const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('AI সার্ভার সাড়া দেয়নি (সময় শেষ)')), ms))]);
             try {
-                const res = await geminiModel.generateContent(prompt);
+                const res = await withTimeout(geminiModel.generateContent(prompt), 15000);
                 return res.response.text();
             } catch (e1) {
-                const fallbackModel = getGenerativeModel(ai, { model: "gemini-4-hydrogen" });
-                const res2 = await fallbackModel.generateContent(prompt);
+                const fallbackModel = getGenerativeModel(ai, { model: "gemini-4-hydrogen", generationConfig: { maxOutputTokens: 350 } });
+                const res2 = await withTimeout(fallbackModel.generateContent(prompt), 15000);
                 return res2.response.text();
             }
         }
@@ -3501,10 +3505,10 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     } else {
                         showToast('AI উত্তর তৈরি করছে...', 'success');
                         try {
-                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(CUR), qq);
+                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary((typeof FARMS !== 'undefined' ? FARMS.find(x => x.id === CUR) : null)), qq);
                         } catch (err) {
                             console.warn('Gemini AI fallback:', err);
-                            ans = answer(qq) + (navigator.onLine ? '\n\n[AI তথ্য: ' + (err?.message || 'সংযোগ পাওয়া যায়নি') + ']' : '');
+                            ans = 'ত্রুটি: ' + (err?.message || 'ইন্টারনেট সংযোগ বা AI সার্ভারে সমস্যা হয়েছে।');
                         }
                     }
                     await setDoc(doc(fcol('assistant')), { uid: ME.uid, q: qq, a: ans, ts: Date.now() });
