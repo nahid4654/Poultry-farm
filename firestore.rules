@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // মালিকদের তালিকা
+    match /owners/{email} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.token.email.lower() == email;
+    }
+
+    // প্রতিটি ব্যবহারকারীর আলাদা খামার ডেটা (অন্য ব্যবহারকারী পড়তে বা লিখতে পারবে না)
+    match /users/{uid}/{document=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // প্রধান খামারের ডেটা (লগইনকৃত মালিক/স্টাফ)
+    match /farms/{farmId}/{sub=**} {
+      allow read, write: if isSignedIn();
+    }
+
+    // AI চ্যাট — শুধুমাত্র নিজস্ব uid ও খামারের ডেটা
+    match /farms/{farmId}/assistant/{docId} {
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.farm_id == farmId;
+    }
+
+    match /profiles/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+  }
+}
