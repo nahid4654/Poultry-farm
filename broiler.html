@@ -1465,6 +1465,10 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
           <button type="button" class="ai-speak-btn" data-idx="${idx}">🔊 শুনুন</button>
           <button type="button" class="ai-del-btn" data-del-idx="${idx}">মুছুন</button>
         </div>
+        <div class="ai-fu-wrap" style="display:flex;align-items:center;gap:6px;margin-top:10px;background:#fff;border:1px solid #bbf7d0;border-radius:999px;padding:4px 6px 4px 12px">
+          <input type="text" class="ai-fu-inp" data-fu-idx="${idx}" placeholder="এই বিষয়ে আরও লিখুন..." style="flex:1;border:0;outline:none;font-size:13.5px;background:transparent;margin:0;padding:5px 0;min-width:0">
+          <button type="button" class="ai-fu-btn" data-fu-idx="${idx}" style="width:32px;height:32px;border-radius:50%;border:0;background:#15803d;color:#fff;font-size:15px;font-weight:700;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center" title="এই বিষয়ে পাঠান">➤</button>
+        </div>
       </div>` : '');
     }).join('');
   }
@@ -1538,6 +1542,16 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
   });
 
   document.getElementById('ai-m-body')?.addEventListener('click', (e) => {
+    const fub = e.target.closest('.ai-fu-btn');
+    if (fub) {
+      e.stopPropagation();
+      const idx = parseInt(fub.getAttribute('data-fu-idx'), 10);
+      const inpEl = document.querySelector(`.ai-fu-inp[data-fu-idx="${idx}"]`);
+      const fq = (inpEl && inpEl.value || '').trim();
+      if (fq) askText(fq);
+      return;
+    }
+    if (e.target.closest('.ai-fu-wrap')) { e.stopPropagation(); return; }
     const sb = e.target.closest('.ai-speak-btn');
     if (sb) {
       e.stopPropagation();
@@ -1563,6 +1577,14 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ho
       const idx = parseInt(row.getAttribute('data-open-idx'), 10);
       aiOpenIdx = (aiOpenIdx === idx) ? null : idx;
       renderAiChat();
+    }
+  });
+  document.getElementById('ai-m-body')?.addEventListener('keydown', (e) => {
+    const inpEl = e.target.closest('.ai-fu-inp');
+    if (inpEl && e.key === 'Enter') {
+      e.preventDefault();
+      const fq = (inpEl.value || '').trim();
+      if (fq) askText(fq);
     }
   });
   document.getElementById('ai-m-all')?.addEventListener('click', () => {

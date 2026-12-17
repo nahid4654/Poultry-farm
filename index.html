@@ -522,7 +522,7 @@
         // App Check সেটআপ (Firebase Console -> App Check -> reCAPTCHA Enterprise Site Key পেলে নিচের ২ লাইন আনকমেন্ট করুন):
         initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
         const ai = getAI(app, { backend: new GoogleAIBackend() });
-        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 350 } });
+        const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 650 } });
 
         window.buildLayerSummary = function buildLayerSummary(f) {
             if (!f) return "কোনো খামার ডেটা লোড হয়নি।";
@@ -785,11 +785,15 @@
             AudioNode.prototype.connect = function(...args) {
                 if (this.context && args[0] === this.context.destination) {
                     trackedAudioCtx.add(this.context);
-                    const gain = getMasterGain(this.context);
-                    if (this === gain) return origConnect.apply(this, args);
-                    const newArgs = args.slice();
-                    newArgs[0] = gain;
-                    return origConnect.apply(this, newArgs);
+                    try {
+                        const gain = getMasterGain(this.context);
+                        if (this === gain) return origConnect.apply(this, args);
+                        const newArgs = args.slice();
+                        newArgs[0] = gain;
+                        return origConnect.apply(this, newArgs);
+                    } catch (_) {
+                        return origConnect.apply(this, args);
+                    }
                 }
                 return origConnect.apply(this, args);
             };
@@ -907,34 +911,54 @@
                 ringEl.classList.remove('speaking');
                 waveEl.classList.remove('active');
 
-                try {
-                    const sysPrompt = `তুমি "${title}" (ধরন: ${ft}) এর একজন বন্ধুসুলভ, বিচক্ষণ ও আন্তরিক ${genderText} খামার সহকারী। ব্যবহারকারীকে সবসময় সম্মান দিয়ে "আপনি" বলে সম্বোধন করবে। কথা বলার ভঙ্গি হবে স্বাভাবিক, স্পষ্ট ও মানুষের মতো। ${speedGuide} উত্তর সংক্ষিপ্ত (২-৪ বাক্যে) ও প্রাসঙ্গিক রাখবে। কখনো কোনো স্টার বা মার্কডাউন চিহ্ন বলবে না। এই খামারের বর্তমান হিসাব:\n${summary}\nরোগ বা ওষুধের প্রশ্নে প্রাথমিক পরামর্শের পাশাপাশি নিকটস্থ পশু/মৎস্য ডাক্তারের পরামর্শ নিতে বলবে।`;
-                    const liveModel = getLiveGenerativeModel(ai, {
-                        model: "gemini-3.8-live",
-                        generationConfig: {
-                            responseModalities: [ResponseModality.AUDIO],
-                            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } }
-                        },
-                        systemInstruction: sysPrompt
-                    });
-                    session = await liveModel.connect();
-                    if (closed) { await cleanup(); return; }
-                    controller = await startAudioConversation(session);
-                    if (closed) { await cleanup(); return; }
-                    statusEl.textContent = isMuted ? 'মাইক্রোফোন মিউট করা' : 'আপনার কথা শুনছি...';
-                    ringEl.classList.add('speaking');
-                    waveEl.classList.add('active');
-                    waveEl.classList.toggle('muted', isMuted);
-                    startTimer();
-                } catch (err) {
-                    console.warn('Live call error:', err);
-                    const msg = String(err?.message || err?.code || err || '').toLowerCase();
+                const sysPrompt = `তুমি "${title}" (ধরন: ${ft}) এর একজন বন্ধুসুলভ, বিচক্ষণ ও আন্তরিক ${genderText} খামার সহকারী। ব্যবহারকারীকে সবসময় সম্মান দিয়ে "আপনি" বলে সম্বোধন করবে। কথা বলার ভঙ্গি হবে স্বাভাবিক, স্পষ্ট ও মানুষের মতো। ${speedGuide} উত্তর সংক্ষিপ্ত (২-৪ বাক্যে) ও প্রাসঙ্গিক রাখবে। কখনো কোনো স্টার বা মার্কডাউন চিহ্ন বলবে না। এই খামারের বর্তমান হিসাব:
+${summary}
+রোগ বা ওষুধের প্রশ্নে প্রাথমিক পরামর্শের পাশাপাশি নিকটস্থ পশু/মৎস্য ডাক্তারের পরামর্শ নিতে বলবে।`;
+                const liveModels = ["gemini-4-live", "gemini-3.8-live"];
+                let lastErr = null;
+                const withLiveTO = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+                for (const modelName of liveModels) {
+                    if (closed) return;
+                    try {
+                        const liveModel = getLiveGenerativeModel(ai, {
+                            model: modelName,
+                            generationConfig: {
+                                responseModalities: [ResponseModality.AUDIO],
+                                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } }
+                            },
+                            systemInstruction: { parts: [{ text: sysPrompt }] }
+                        });
+                        session = await withLiveTO(liveModel.connect(), 15000);
+                        if (closed) { await cleanup(); return; }
+                        controller = await startAudioConversation(session);
+                        if (closed) { await cleanup(); return; }
+                        statusEl.textContent = isMuted ? 'মাইক্রোফোন মিউট করা' : 'আপনার কথা শুনছি...';
+                        ringEl.classList.add('speaking');
+                        waveEl.classList.add('active');
+                        waveEl.classList.toggle('muted', isMuted);
+                        startTimer();
+                        lastErr = null;
+                        break;
+                    } catch (err) {
+                        lastErr = err;
+                        console.warn('Live call error (' + modelName + '):', err);
+                        try { if (session && typeof session.close === 'function') await session.close(); } catch (_) {}
+                        session = null;
+                        controller = null;
+                    }
+                }
+
+                if (lastErr && !closed) {
+                    const rawMsg = String(lastErr?.message || lastErr?.code || lastErr || '').trim();
+                    const msg = rawMsg.toLowerCase();
                     if (msg.includes('429') || msg.includes('quota') || msg.includes('resource-exhausted') || msg.includes('resource_exhausted') || msg.includes('limit') || msg.includes('exceeded')) {
                         statusEl.textContent = 'আপনার আজকের জন্য লাইভ কলের সীমা শেষ হয়ে গেছে। এখন টেক্সট বা ছবি দিয়ে কথা বলুন।';
                     } else if (msg.includes('notallowed') || msg.includes('permission') || msg.includes('denied')) {
                         statusEl.textContent = 'মাইক্রোফোনের অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে মাইক্রোফোন চালু করে আবার চেষ্টা করুন।';
                     } else {
-                        statusEl.textContent = 'লাইভ কল সংযোগ করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন বা টেক্সট/ছবি ব্যবহার করুন।';
+                        const shortErr = rawMsg.slice(0, 90);
+                        statusEl.textContent = 'লাইভ কল সংযোগ করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন বা টেক্সট/ছবি ব্যবহার করুন।' + (shortErr ? ` (${shortErr})` : '');
                     }
                     statusEl.classList.add('err');
                     ringEl.classList.remove('speaking');
@@ -1291,17 +1315,26 @@ ${histText}
 - অতিরিক্ত * বা ** চিহ্ন ব্যবহার করবে না।`;
 
             const parts = imageData ? [prompt, { inlineData: { mimeType: 'image/jpeg', data: imageData } }] : prompt;
-            const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('AI সার্ভার সাড়া দেয়নি (সময় শেষ)')), ms))]);
-            try {
-                const res = await withTimeout(geminiModel.generateContent(parts), 18000);
-                window._logAiAudit({ action: 'ai_answer', model: 'gemini-3.5-flash-lite', user_id: userId, farm_id: farmId, assistant_id: assistantId, ok: true });
-                return res.response.text();
-            } catch (e1) {
-                const fallbackModel = getGenerativeModel(ai, { model: "gemini-4-hydrogen", generationConfig: { maxOutputTokens: 450 } });
-                const res2 = await withTimeout(fallbackModel.generateContent(parts), 18000);
-                window._logAiAudit({ action: 'ai_answer', model: 'gemini-4-hydrogen', user_id: userId, farm_id: farmId, assistant_id: assistantId, ok: true });
-                return res2.response.text();
+            const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+            const attempts = [
+                { name: 'gemini-3.5-flash-lite', model: geminiModel, ms: 30000 },
+                { name: 'gemini-3.8-flash', model: getGenerativeModel(ai, { model: "gemini-3.8-flash", generationConfig: { maxOutputTokens: 650 } }), ms: 25000 },
+                { name: 'gemini-4-hydrogen', model: getGenerativeModel(ai, { model: "gemini-4-hydrogen", generationConfig: { maxOutputTokens: 650 } }), ms: 25000 }
+            ];
+            let lastErr = null;
+            for (const att of attempts) {
+                try {
+                    const res = await withTimeout(att.model.generateContent(parts), att.ms);
+                    window._logAiAudit({ action: 'ai_answer', model: att.name, user_id: userId, farm_id: farmId, assistant_id: assistantId, ok: true });
+                    return res.response.text();
+                } catch (err) {
+                    lastErr = err;
+                    console.warn('Gemini attempt failed (' + att.name + '):', err);
+                }
             }
+            const errTxt = String(lastErr?.message || lastErr?.code || lastErr || 'AI সার্ভার সাড়া দেয়নি').slice(0, 120);
+            window._logAiAudit({ action: 'ai_answer_failed', user_id: userId, farm_id: farmId, assistant_id: assistantId, error: errTxt, ok: false });
+            throw new Error(errTxt === 'timeout' ? 'AI সার্ভার সাড়া দেয়নি (ইন্টারনেট বা App Check যাচাই করুন)' : errTxt);
         }
 
         const primaryOwnerEmail = "hasannahidgmeil@gmail.com";
@@ -3570,7 +3603,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     .lai-act-txt small{display:block;font-size:11.5px;opacity:.85;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
                     .lai-pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
                     @media(min-width:520px){.lai-pills{grid-template-columns:repeat(3,minmax(0,1fr))}}
-                    .lai-pill{background:#fff;border:1px solid #e0ebe4;border-radius:999px;padding:8px 10px;display:flex;align-items:center;gap:7px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.03);text-align:left;color:#163d26;font-size:12.5px;font-weight:600;margin:0}
+                    .lai-pill{background:#fff;border:1px solid #e0ebe4;border-radius:999px;padding:7px 8px;display:flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.03);text-align:left;color:#163d26;font-size:11.5px;font-weight:600;margin:0}
                     .lai-pill-ic{width:26px;height:26px;border-radius:50%;background:#e6f4ec;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
                     .lai-pill span.lai-ptxt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
                     .lai-recent{background:#fff;border:1px solid #e0ebe4;border-radius:18px;padding:14px;box-shadow:0 3px 12px rgba(0,0,0,.04)}
@@ -3613,6 +3646,10 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                         <div style="display:flex;gap:8px;margin-top:10px">
                             <button class="s" type="button" data-a="aispeak" data-txt="${esc(c.a)}" style="margin:0">🔊 শুনুন</button>
                             <button class="s d" type="button" data-a="delchat" data-i="${esc(c.id)}" style="margin:0">মুছুন</button>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-top:10px;background:#fff;border:1px solid #bbf7d0;border-radius:999px;padding:4px 6px 4px 12px">
+                            <input type="text" id="aifu-${esc(c.id)}" placeholder="এই বিষয়ে আরও লিখুন..." style="flex:1;border:0;outline:none;font-size:13.5px;background:transparent;margin:0;padding:5px 0;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();this.nextElementSibling?.click();}">
+                            <button type="button" data-a="aifollow" data-i="${esc(c.id)}" style="width:32px;height:32px;border-radius:50%;border:0;background:#15803d;color:#fff;font-size:15px;font-weight:700;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center" title="এই বিষয়ে পাঠান">➤</button>
                         </div>
                     </div>` : '');
                 }).join('') : '<div class="mu" style="padding:10px 0">এখনো কোনো কথোপকথন নেই। উপরে প্রশ্ন লিখুন বা কল করুন।</div>';
@@ -4404,6 +4441,28 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                 }
                 else if (a === 'aiall') {
                     window._aiShowAll = !window._aiShowAll;
+                    render(false);
+                }
+                else if (a === 'aifollow') {
+                    const inp = document.getElementById('aifu-' + i);
+                    const fq = (inp && inp.value || '').trim();
+                    if (!fq || !CUR) return;
+                    const parentChat = (RAW && Array.isArray(RAW.chat)) ? RAW.chat.find(c => c.id === i) : null;
+                    const contextHist = (RAW && Array.isArray(RAW.chat)) ? RAW.chat.slice(-12) : [];
+                    if (parentChat && !contextHist.some(c => c.id === parentChat.id)) {
+                        contextHist.push(parentChat);
+                    }
+                    const fullQ = parentChat ? `${fq}` : fq;
+                    showToast('AI উত্তর তৈরি করছে...', 'success');
+                    let ans;
+                    try {
+                        ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), fullQ, contextHist, null);
+                    } catch (err) {
+                        ans = 'ত্রুটি: ' + (err?.message || 'ইন্টারনেট সংযোগ বা AI সার্ভারে সমস্যা হয়েছে।');
+                    }
+                    const chatRef = doc(fcol('assistant'));
+                    window._aiOpenId = chatRef.id;
+                    await setDoc(chatRef, { uid: ME.uid, user_id: ME.uid, farm_id: CUR, assistant_id: 'assistant_layer', q: fullQ, a: ans, ts: Date.now() });
                     render(false);
                 }
                 else if (a === 'ai_prop_no') {
