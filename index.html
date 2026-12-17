@@ -504,7 +504,7 @@
         import { initializeFirestore, waitForPendingWrites, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, getDocs, doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
         import { getAI, getGenerativeModel, GoogleAIBackend, getLiveGenerativeModel, startAudioConversation, ResponseModality } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
         // App Check চালু করতে চাইলে নিচের লাইনটি আনকমেন্ট করে Firebase Console -> App Check থেকে পাওয়া Site Key বসান:
-        import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
+        import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCyHoQMsDGRKPRl0XXqHv6OtaDfejNiHdo",
@@ -520,7 +520,15 @@
         const auth = getAuth(app);
         const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
         // App Check সেটআপ (Firebase Console -> App Check -> reCAPTCHA Enterprise Site Key পেলে নিচের ২ লাইন আনকমেন্ট করুন):
-        initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
+        const appCheckInst = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider("6LdHCEkuAAAAAON4yd6WhSyKkAA-lUN5jKy20Pux"), isTokenAutoRefreshEnabled: true });
+        window._checkAppCheckDiag = async () => {
+            try {
+                await Promise.race([getAppCheckToken(appCheckInst, false), new Promise((_, rej) => setTimeout(() => rej(new Error('AppCheck timeout')), 5000))]);
+                return 'AC:OK';
+            } catch (e) {
+                return 'AC:' + String(e?.code || e?.message || e).slice(0, 45);
+            }
+        };
         const ai = getAI(app, { backend: new GoogleAIBackend() });
         const geminiModel = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite", tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 650 } });
 
@@ -1334,7 +1342,8 @@ ${histText}
             }
             const errTxt = String(lastErr?.message || lastErr?.code || lastErr || 'AI সার্ভার সাড়া দেয়নি').slice(0, 120);
             window._logAiAudit({ action: 'ai_answer_failed', user_id: userId, farm_id: farmId, assistant_id: assistantId, error: errTxt, ok: false });
-            throw new Error(errTxt === 'timeout' ? 'AI সার্ভার সাড়া দেয়নি (ইন্টারনেট বা App Check যাচাই করুন)' : errTxt);
+            const acStatus = (typeof window._checkAppCheckDiag === 'function') ? await window._checkAppCheckDiag() : 'AC:?';
+            throw new Error((errTxt === 'timeout' ? 'AI সার্ভার সাড়া দেয়নি' : errTxt) + ` [${acStatus}]`);
         }
 
         const primaryOwnerEmail = "hasannahidgmeil@gmail.com";
@@ -3568,7 +3577,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                         : k('প্রকৃত ' + (r.net >= 0 ? 'লাভ' : 'লোকসান'), '<span class="' + (r.net >= 0 ? 'pos' : 'neg') + '">' + tk(Math.abs(r.net)) + '</span>')) + '</section>';
             },
             ai(f) {
-                const chat = RAW.chat.slice().reverse();
+                const chat = (window._aiPendingMsg ? [window._aiPendingMsg] : []).concat(RAW.chat.slice().reverse());
                 const showAll = !!window._aiShowAll;
                 const shown = showAll ? chat : chat.slice(0, 3);
                 const openId = window._aiOpenId || null;
@@ -3642,7 +3651,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                         <div class="lai-rtime">${esc(tsStr(c.ts))} ›</div>
                     </div>` + (isOpen ? `<div class="lai-detail">
                         <div style="font-size:13px;font-weight:700;color:#14532d;margin-bottom:6px">${esc(c.q)}</div>
-                        <div class="lai-detail-ans">${esc(c.a)}</div>
+                        <div class="lai-detail-ans" style="${c._pending ? 'color:#15803d;font-weight:700' : ''}">${c._pending ? '⏳ ' : ''}${esc(c.a)}</div>
                         <div style="display:flex;gap:8px;margin-top:10px">
                             <button class="s" type="button" data-a="aispeak" data-txt="${esc(c.a)}" style="margin:0">🔊 শুনুন</button>
                             <button class="s d" type="button" data-a="delchat" data-i="${esc(c.id)}" style="margin:0">মুছুন</button>
@@ -3735,12 +3744,12 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     </div>
 
                     <div class="lai-recent">
-                        <div class="lai-recent-hdr">
-                            <div class="lai-sec-hdr" style="margin:0;font-size:16px">
-                                <span class="lai-sec-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#146c3b" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
-                                <span>সাম্প্রতিক কথোপকথন</span>
+                        <div class="lai-recent-hdr" style="gap:6px">
+                            <div class="lai-sec-hdr" style="margin:0;font-size:14.5px;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                                <span class="lai-sec-ic" style="width:24px;height:24px"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#146c3b" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+                                <span style="overflow:hidden;text-overflow:ellipsis">সাম্প্রতিক কথোপকথন</span>
                             </div>
-                            <div style="display:flex;gap:8px;align-items:center"><button type="button" class="lai-all-btn" data-a="ai_audit_view" style="opacity:.8;font-size:12px">অডিট লগ</button>${chat.length > 3 ? `<button type="button" class="lai-all-btn" data-a="aiall">${showAll ? 'কম দেখুন' : 'সব দেখুন ›'}</button>` : ''}</div>
+                            <div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><button type="button" class="lai-all-btn" data-a="ai_audit_view" style="font-size:11.5px;padding:4px 8px;border:1px solid #d1e7da;border-radius:999px;white-space:nowrap;margin:0">অডিট লগ</button>${chat.length > 3 ? `<button type="button" class="lai-all-btn" data-a="aiall" style="font-size:12px;padding:4px 6px;white-space:nowrap;margin:0">${showAll ? 'কম দেখুন' : 'সব দেখুন ›'}</button>` : ''}</div>
                         </div>
                         ${rowsHTML}
                     </div>
@@ -4447,22 +4456,27 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                     const inp = document.getElementById('aifu-' + i);
                     const fq = (inp && inp.value || '').trim();
                     if (!fq || !CUR) return;
+                    if (inp) inp.value = '';
                     const parentChat = (RAW && Array.isArray(RAW.chat)) ? RAW.chat.find(c => c.id === i) : null;
                     const contextHist = (RAW && Array.isArray(RAW.chat)) ? RAW.chat.slice(-12) : [];
                     if (parentChat && !contextHist.some(c => c.id === parentChat.id)) {
                         contextHist.push(parentChat);
                     }
-                    const fullQ = parentChat ? `${fq}` : fq;
-                    showToast('AI উত্তর তৈরি করছে...', 'success');
+                    const tmpId = 'tmp_' + Date.now();
+                    window._aiPendingMsg = { id: tmpId, q: fq, a: 'উত্তর তৈরি হচ্ছে, একটু অপেক্ষা করুন...', ts: Date.now(), _pending: true };
+                    window._aiOpenId = tmpId;
+                    render(false);
+                    setTimeout(() => document.querySelector('.lai-recent')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
                     let ans;
                     try {
-                        ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), fullQ, contextHist, null);
+                        ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), fq, contextHist, null);
                     } catch (err) {
                         ans = 'ত্রুটি: ' + (err?.message || 'ইন্টারনেট সংযোগ বা AI সার্ভারে সমস্যা হয়েছে।');
                     }
+                    window._aiPendingMsg = null;
                     const chatRef = doc(fcol('assistant'));
                     window._aiOpenId = chatRef.id;
-                    await setDoc(chatRef, { uid: ME.uid, user_id: ME.uid, farm_id: CUR, assistant_id: 'assistant_layer', q: fullQ, a: ans, ts: Date.now() });
+                    await setDoc(chatRef, { uid: ME.uid, user_id: ME.uid, farm_id: CUR, assistant_id: 'assistant_layer', q: fq, a: ans, ts: Date.now() });
                     render(false);
                 }
                 else if (a === 'ai_prop_no') {
@@ -4564,13 +4578,21 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
                             ans = PENDING.length ? PENDING.length + 'টি কাজ বুঝেছি। নিচে যাচাই করে সেভ করুন, সেভ না করা পর্যন্ত কাউকে কিছু যাবে না।' : 'কাজটি বুঝতে পারিনি। নাম, সময় ও কাজ লিখে আবার চেষ্টা করুন।';
                         }
                     } else {
-                        showToast('AI উত্তর তৈরি করছে...', 'success');
+                        if (a === 'ask' && $('q')) $('q').value = '';
+                        const tmpId = 'tmp_' + Date.now();
+                        window._aiPendingMsg = { id: tmpId, q: qq, a: 'উত্তর তৈরি হচ্ছে, একটু অপেক্ষা করুন...', ts: Date.now(), _pending: true };
+                        window._aiOpenId = tmpId;
+                        render(false);
+                        setTimeout(() => document.querySelector('.lai-recent')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
                         try {
-                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), qq, (RAW && Array.isArray(RAW.chat) ? RAW.chat.slice(-12) : []), imgB64); window._layerImgB64 = null;
+                            ans = await askGeminiForFarm('layer', 'লেয়ার মুরগির খামার', buildLayerSummary(typeof F !== 'undefined' ? F : null), qq, (RAW && Array.isArray(RAW.chat) ? RAW.chat.slice(-12) : []), imgB64);
+                            window._layerImgB64 = null;
+                            const pv = document.getElementById('layer-ai-pv'); if (pv) pv.style.display = 'none';
                         } catch (err) {
                             console.warn('Gemini AI fallback:', err);
                             ans = 'ত্রুটি: ' + (err?.message || 'ইন্টারনেট সংযোগ বা AI সার্ভারে সমস্যা হয়েছে।');
                         }
+                        window._aiPendingMsg = null;
                     }
                     const chatRef = doc(fcol('assistant'));
                     window._aiOpenId = chatRef.id;
