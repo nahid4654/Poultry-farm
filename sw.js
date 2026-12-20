@@ -1,11 +1,10 @@
-// Farm Manager Pro - service worker (অফলাইন সাপোর্ট)
-// কোনো ফাইল বদলালে VERSION বাড়াবেন, তাহলে ফোনে নতুন ফাইল নেবে
-const VERSION = 'farm-v29';
+// Farm Manager Pro - service worker (অফলাইন সাপোর্ট ও দ্রুত লোডিং)
+// কোনো ফাইল বদলালে VERSION বাড়াবেন, তবে ai-config.js সবসময় নেট থেকে নতুন ভার্সন নেবে
+const VERSION = 'farm-v34';
 const SHELL = [
   './', './index.html', './broiler.html', './cow.html', './fish.html',
-  './farms.js', './ads.js', './manifest.json', './icon-192.png', './icon-512.png'
+  './farms.js', './ads.js', './ai-config.js', './manifest.json', './icon-192.png', './icon-512.png'
 ];
-// এই CDN গুলো ক্যাশ হবে; Firestore/Auth-এর অনুরোধে হাত দেওয়া হবে না
 const CDN_HOSTS = [
   'cdn.tailwindcss.com', 'cdnjs.cloudflare.com', 'www.gstatic.com',
   'fonts.googleapis.com', 'fonts.gstatic.com'
@@ -42,13 +41,25 @@ self.addEventListener('fetch', (e) => {
   const sameOrigin = url.origin === self.location.origin;
   if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) return;
 
-  // HTML পেজ: আগে নেট, নেট না থাকলে ক্যাশ থেকে
+  // ai-config.js: সবসময় আগে নেট থেকে নেয় (মাত্র ~১.৫ KB, তাই মডেল বদলালে সাথে সাথে কাজ করবে)
+  if (sameOrigin && url.pathname.endsWith('/ai-config.js')) {
+    e.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((res) => keepCopy(req, res))
+        .catch(() => caches.match(req, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // HTML পেজ: আগে ক্যাশ থেকে সাথে সাথে খুলে দেয় (দ্রুত লোডিং), ব্যাকগ্রাউন্ডে নতুন কপি আপডেট করে
   if (sameOrigin && (req.mode === 'navigate' || url.pathname.endsWith('.html'))) {
     e.respondWith(
-      fetch(req)
-        .then((res) => keepCopy(req, res))
-        .catch(() => caches.match(req, { ignoreSearch: true })
-          .then((r) => r || caches.match('./index.html')))
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
+        const net = fetch(req)
+          .then((res) => keepCopy(req, res))
+          .catch(() => cached || caches.match('./index.html'));
+        return cached || net;
+      })
     );
     return;
   }
