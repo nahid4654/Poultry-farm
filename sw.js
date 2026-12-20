@@ -1,6 +1,6 @@
 // Farm Manager Pro - service worker (অফলাইন সাপোর্ট ও দ্রুত লোডিং)
 // কোনো ফাইল বদলালে VERSION বাড়াবেন, তবে ai-config.js সবসময় নেট থেকে নতুন ভার্সন নেবে
-const VERSION = 'farm-v34';
+const VERSION = 'farm-v36';
 const SHELL = [
   './', './index.html', './broiler.html', './cow.html', './fish.html',
   './farms.js', './ads.js', './ai-config.js', './manifest.json', './icon-192.png', './icon-512.png'

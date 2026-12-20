@@ -9,6 +9,9 @@ window.AI_MODEL_CONFIG = {
   // লাইভ স্ট্রিমিং: true থাকলে পুরো উত্তর শেষ হওয়ার আগে প্রথম শব্দ থেকেই স্ক্রিনে দেখাতে শুরু করবে।
   stream: true,
 
+  // উত্তরের ধরন: 'short' = ছোট ও মূল পয়েন্ট, 'normal' = মাঝারি, 'detailed' = বিস্তারিত
+  responseStyle: 'short',
+
   // যে শব্দগুলো থাকলে গুগল সার্চ দরকার বলে ধরা হবে
   webSearchKeywords: [
     'আজকের দাম', 'বাজার দর', 'বর্তমান দাম', 'দাম কত', 'সর্বশেষ', 'নতুন খবর', 'খবর',
@@ -23,7 +26,7 @@ window.AI_MODEL_CONFIG = {
     name: 'gemini-3.5-flash-lite+search',
     model: 'gemini-3.5-flash-lite',
     useSearch: true,
-    maxOutputTokens: 1200,
+    maxOutputTokens: 500,
     thinkingLevel: 'MINIMAL',
     timeoutMs: 12000
   },
@@ -34,7 +37,7 @@ window.AI_MODEL_CONFIG = {
       name: 'gemini-3.5-flash-lite',
       model: 'gemini-3.5-flash-lite',
       useSearch: false,
-      maxOutputTokens: 1200,
+      maxOutputTokens: 500,
       thinkingLevel: 'MINIMAL',
       timeoutMs: 8000
     },
@@ -42,7 +45,7 @@ window.AI_MODEL_CONFIG = {
       name: 'gemini-3.8-flash',
       model: 'gemini-3.8-flash',
       useSearch: false,
-      maxOutputTokens: 1200,
+      maxOutputTokens: 500,
       thinkingLevel: 'LOW',
       timeoutMs: 12000
     },
@@ -50,7 +53,7 @@ window.AI_MODEL_CONFIG = {
       name: 'gemini-4-hydrogen',
       model: 'gemini-4-hydrogen',
       useSearch: false,
-      maxOutputTokens: 1200,
+      maxOutputTokens: 500,
       thinkingLevel: 'LOW',
       timeoutMs: 15000
     }

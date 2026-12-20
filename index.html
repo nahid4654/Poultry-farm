@@ -535,11 +535,12 @@
             smartSearch: true,
             stream: true,
             webSearchKeywords: ['আজকের দাম','বাজার দর','বর্তমান দাম','দাম কত','সর্বশেষ','নতুন খবর','খবর','আবহাওয়া','আবহাওয়া','তাপমাত্রা','বৃষ্টি','সার্চ','অনলাইন','বাজারে','টিকার দাম','ওষুধের দাম','খাবারের দাম','price','rate','market','latest','weather','news','search','online','today'],
-            searchModel: { name: 'gemini-3.5-flash-lite+search', model: 'gemini-3.5-flash-lite', useSearch: true, maxOutputTokens: 1200, thinkingLevel: 'MINIMAL', timeoutMs: 12000 },
+            responseStyle: 'short',
+            searchModel: { name: 'gemini-3.5-flash-lite+search', model: 'gemini-3.5-flash-lite', useSearch: true, maxOutputTokens: 500, thinkingLevel: 'MINIMAL', timeoutMs: 12000 },
             textModels: [
-                { name: 'gemini-3.5-flash-lite', model: 'gemini-3.5-flash-lite', useSearch: false, maxOutputTokens: 1200, thinkingLevel: 'MINIMAL', timeoutMs: 8000 },
-                { name: 'gemini-3.8-flash', model: 'gemini-3.8-flash', useSearch: false, maxOutputTokens: 1200, thinkingLevel: 'LOW', timeoutMs: 12000 },
-                { name: 'gemini-4-hydrogen', model: 'gemini-4-hydrogen', useSearch: false, maxOutputTokens: 1200, thinkingLevel: 'LOW', timeoutMs: 15000 }
+                { name: 'gemini-3.5-flash-lite', model: 'gemini-3.5-flash-lite', useSearch: false, maxOutputTokens: 500, thinkingLevel: 'MINIMAL', timeoutMs: 8000 },
+                { name: 'gemini-3.8-flash', model: 'gemini-3.8-flash', useSearch: false, maxOutputTokens: 500, thinkingLevel: 'LOW', timeoutMs: 12000 },
+                { name: 'gemini-4-hydrogen', model: 'gemini-4-hydrogen', useSearch: false, maxOutputTokens: 500, thinkingLevel: 'LOW', timeoutMs: 15000 }
             ],
             liveModels: ['gemini-4-live', 'gemini-3.8-live'],
             liveTimeoutMs: 15000,
@@ -1153,14 +1154,18 @@ ${summary}
                     }
                 }
 
-                // ৫. ওষুধ/চিকিৎসা খরচ হঠাৎ অস্বাভাবিক বেশি কি না
-                const medVals = meds.map(m => +m.v || 0).filter(v => v > 0);
-                if (medVals.length >= 4) {
-                    const lastM = medVals[medVals.length - 1];
-                    const prevM = medVals.slice(0, -1);
+                // ৫. ওষুধ/ভ্যাকসিন খরচ হঠাৎ অস্বাভাবিক বেশি কি না
+                const medItems = meds.filter(m => (+m.v || 0) > 0);
+                if (medItems.length >= 4) {
+                    const lastItem = medItems[medItems.length - 1];
+                    const lastM = +lastItem.v || 0;
+                    const prevM = medItems.slice(0, -1).map(m => +m.v || 0);
                     const avgM = prevM.reduce((s, v) => s + v, 0) / prevM.length;
                     if (avgM > 0 && lastM > avgM * 2.2) {
-                        alerts.push({ level: 'warn', msg: `সর্বশেষ ওষুধের খরচ (${Math.round(lastM)} টাকা) আগের গড়ের (${Math.round(avgM)} টাকা) তুলনায় অনেক বেশি।` });
+                        const isVac = lastItem.kind === 'vac' || /ভ্যাকসিন|টিকা|vac/i.test(String(lastItem.name || ''));
+                        const catLabel = isVac ? 'ভ্যাকসিনের খরচ' : 'ওষুধের খরচ';
+                        const itemHint = lastItem.name ? ` — ${lastItem.name}` : '';
+                        alerts.push({ level: 'warn', msg: `সর্বশেষ ${catLabel} (${Math.round(lastM)} টাকা${itemHint}) আগের গড়ের (${Math.round(avgM)} টাকা) তুলনায় অনেক বেশি।` });
                     }
                 }
             } catch (_) {}
@@ -1346,14 +1351,14 @@ ${histText}
 খামারভিত্তিক বিশেষ নিয়ম:
 - ${reg.rules}
 
-বুদ্ধিমত্তা, পূর্বাভাস ও নিরাপত্তা নির্দেশনা:
-- ঠিক একজন বুদ্ধিমান ও আন্তরিক মানুষের মতো স্বাভাবিক বাংলায় সরাসরি ও প্রাসঙ্গিক উত্তর দাও। অযথা নিজের পরিচয় বা না-চাওয়া তথ্য জুড়ে দেবে না।
-- সিদ্ধান্ত বা পরামর্শ দেওয়ার সময় কারণ ব্যাখ্যা করো; একাধিক সম্ভাব্য কারণ থাকলে গুরুত্ব অনুযায়ী বলো। পর্যাপ্ত ডেটা না থাকলে আন্দাজে পূর্বাভাস না দিয়ে স্পষ্টভাবে বলো যে আরও তথ্য দরকার।
-- কোনো ছবি পাঠানো হলে সম্ভাব্য লক্ষণ ও সমস্যা ব্যাখ্যা করবে, কিন্তু কখনোই নিশ্চিত রোগ নির্ণয়ের দাবি করবে না।
-- সঠিক পরামর্শের জন্য আরও তথ্য দরকার হলে (যেমন বয়স, ওজন, কত দিন ধরে সমস্যা) ১–২টি ছোট প্রশ্ন করে জেনে নেবে।
-- কোনো সংখ্যা বা হিসাব না থাকলে কখনোই বানিয়ে বলবে না।
-- রোগ, টিকা বা ওষুধ নিয়ে জানতে চাইলে যাচাই ছাড়া ওষুধের ডোজ লিখবে না এবং শেষে অবশ্যই লিখবে: "চূড়ান্ত চিকিৎসা বা ওষুধ প্রয়োগের আগে অবশ্যই একজন অভিজ্ঞ পশুচিকিৎসক বা মৎস্য কর্মকর্তার পরামর্শ নিন।"
-- গুরুত্বপূর্ণ উত্তরের শেষে এক লাইনে সংক্ষেপে তথ্যের ভিত্তি উল্লেখ করবে (যেমন: "তথ্যের ভিত্তি: অ্যাপের হিসাব / সাধারণ জ্ঞান / অনুমানভিত্তিক—যাচাই প্রয়োজন")।
+উত্তরের দৈর্ঘ্য ও ধরন:
+- ${_getAiCfg().responseStyle === 'detailed' ? 'প্রয়োজন অনুযায়ী বিস্তারিত উত্তর দাও।' : 'খুব ছোট, সহজ ও কাজের উত্তর দাও—সর্বোচ্চ ২–৪ লাইন বা ৩–৪টি ছোট পয়েন্টে শুধু মূল কথা ও আসল সংখ্যা বলো। ব্যবহারকারী "বিস্তারিত" লিখলে তবেই বড় করে বলবে।'}
+- কোনো ভূমিকা, অপ্রয়োজনীয় ব্যাখ্যা, পুনরাবৃত্তি বা না-চাওয়া উপদেশ লিখবে না।
+
+নিরাপত্তা নির্দেশনা:
+- সংখ্যা বা হিসাব না থাকলে বানিয়ে বলবে না; দরকার হলে ১টি ছোট প্রশ্ন করো।
+- ছবি পাঠালে শুধু সম্ভাব্য লক্ষণ বলবে, নিশ্চিত রোগ দাবি করবে না।
+- রোগ, টিকা বা ওষুধের প্রশ্নে যাচাই ছাড়া ডোজ লিখবে না এবং শেষে ছোট করে লিখবে: "চূড়ান্ত সিদ্ধান্তের আগে পশুচিকিৎসক বা মৎস্য কর্মকর্তার পরামর্শ নিন।"
 - অতিরিক্ত * বা ** চিহ্ন ব্যবহার করবে না।`;
 
             const parts = imageData ? [prompt, { inlineData: { mimeType: 'image/jpeg', data: imageData } }] : prompt;
@@ -5054,7 +5059,7 @@ window.calSaveNote = (d, text) => setDoc(doc(fcol('fin'), 'dn_' + d), { t: 'dayn
 #notif-page .nf-done{width:100%;margin-top:6px;padding:14px;border:0;border-radius:14px;background:linear-gradient(180deg,#019401,#009001);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
 #cal-page .cal-egg-pic{position:relative;padding:0;border:0;background:none;overflow:hidden;aspect-ratio:1/1;container-type:inline-size}
 #cal-page .cal-egg-pic img{width:100%;height:100%;object-fit:cover;display:block}
-#cal-page .cal-egg-num{position:absolute;left:41.5%;top:86.3%;transform:translate(-50%,-50%);color:#fff;font-weight:900;white-space:nowrap;text-shadow:0 2px 3px rgba(0,0,0,.28);line-height:1}
+#cal-page .cal-egg-num{position:absolute;left:44%;top:89.5%;transform:translate(-50%,-50%);color:#fff;font-weight:900;white-space:nowrap;text-shadow:0 2px 3px rgba(0,0,0,.28);line-height:1;display:flex;align-items:center;justify-content:center}#cal-page .cal-egg-sub{background:#e8f5ee;color:#166534;font-size:12px;font-weight:700;text-align:center;padding:4px 8px;border-radius:10px;border:1px solid #b9e5a8}
 .mg-page{padding-bottom:12px}
 .mg-hdr{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,#16a34a,#15803d);border-radius:0 0 18px 18px;padding:14px 12px;margin:-12px -14px 12px;box-shadow:0 6px 14px rgba(21,128,61,.25)}
 .mg-circle{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.22);display:grid;place-items:center;cursor:pointer;flex-shrink:0}
@@ -5347,7 +5352,7 @@ const CAL_IC = {chicken:'data:image/webp;base64,UklGRmoXAABXRUJQVlA4IF4XAABwWACd
           '<div class="cal-buy-card"><div class="cal-buy-h"><img src="' + CAL_IC.coin_bag + '" alt=""><b>কেনাকাটির বিবরণ</b></div>' + buyRows + '</div>' +
         '</div>' +
         '<div class="cal-right">' +
-          '<div class="cal-egg-card cal-egg-pic"><img src="' + EGG_PIC + '" alt=""><div class="cal-egg-num" style="font-size:' + eggFs(trayText(st.eggs)) + '">' + trayText(st.eggs) + '</div></div>' + deadLine +
+          '<div class="cal-egg-card cal-egg-pic"><img src="' + EGG_PIC + '" alt=""><div class="cal-egg-num" style="font-size:' + eggFs(trayText(st.eggs)) + '">' + trayText(st.eggs) + '</div></div>' + (st.eggs > 0 ? '<div class="cal-egg-sub">মোট ' + bnD(Math.round(st.eggs)) + 'টি ডিম</div>' : '') + deadLine +
           '<div class="cal-fin">' +
             '<div class="cal-fin-r"><img src="' + CAL_IC.chart_up + '" alt=""><span>আয়</span>' + bigB('ok', st.sales) + '</div>' +
             '<div class="cal-fin-r"><img src="' + CAL_IC.wallet + '" alt=""><span>খরচ</span>' + bigB('bad', st.spend) + '</div>' +
